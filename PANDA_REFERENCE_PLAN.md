@@ -125,3 +125,39 @@ No portar el subsistema nativo/DEX de activación del APK de referencia, proceso
 - Mantener el mínimo Android 12 / API 31 del proyecto actual.
 - No añadir servicios de pago ni dependencia de conexión externa para la administración local.
 - No reemplazar las APIs actuales de Accesibilidad y superposición por el motor propietario del APK de referencia.
+
+
+## 7. Registro de implementación
+
+### Fase 1: completada
+
+Commit de código: `5cdfdce96f744eb9895aa0720d5d3067eef47910`.
+
+Implementación incluida:
+
+- Duplicar el perfil seleccionado desde la pantalla principal.
+- Renombrar el perfil seleccionado sin alterar su ID ni sus controles.
+- Al duplicar, crear ID nuevo para el perfil y para cada control.
+- Conservar paquete destino, posiciones, tamaños, etiquetas, asignaciones y sensibilidad.
+- Validar nombres vacíos, largos y repetidos dentro de la misma aplicación.
+- Deshabilitar las acciones de duplicar/renombrar cuando no hay perfil seleccionado.
+
+Pruebas añadidas:
+
+- `duplicateProfileKeepsConfigurationButCreatesNewIdentifiers`
+- `profileNameMustBeUniqueWithinTheSameApplication`
+- `profileNameRejectsBlankAndOverlongValues`
+
+Verificación GitHub Actions:
+
+- Ejecución: #31.
+- Run ID: `47584863234`.
+- Resultado: `success`.
+- Comando ejecutado: `gradle --no-daemon clean testDebugUnitTest assembleDebug`.
+- Resultado del registro: `BUILD SUCCESSFUL in 40s`.
+- Artefacto: `MapperMotoG60S-debug`.
+- Artifact ID: `15960041766`.
+- SHA-256 del ZIP: `b706873512d69078658c9b4d357d5acd06660d749c326b8164bcf362e859ab6a`.
+- Caducidad del artefacto: 2026-12-19 23:55 UTC.
+
+La compilación y las pruebas unitarias pasaron. No se ha probado todavía la función de duplicar/renombrar en el Moto G60S físico. Las fases 2 y 3 siguen pendientes.
