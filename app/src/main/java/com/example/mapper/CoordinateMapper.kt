@@ -1,5 +1,7 @@
 package com.example.mapper
 
+import kotlin.math.roundToInt
+
 data class PixelRect(
     val left: Float,
     val top: Float,
@@ -20,6 +22,17 @@ object CoordinateMapper {
             right = (control.x + control.width) * previewWidth,
             bottom = (control.y + control.height) * previewHeight
         )
+    }
+
+    fun previewHeightForScreen(
+        previewWidth: Int,
+        screenWidth: Int,
+        screenHeight: Int
+    ): Int {
+        require(previewWidth > 0 && screenWidth > 0 && screenHeight > 0)
+        return (previewWidth.toFloat() * screenHeight / screenWidth)
+            .roundToInt()
+            .coerceAtLeast(1)
     }
 
     fun toScreenX(normalizedX: Float, screenWidth: Int): Int {
