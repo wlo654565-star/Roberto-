@@ -4,7 +4,7 @@ Mapeador Android de teclado físico y controles flotantes, con perfiles separado
 
 ## Estado del proyecto
 
-La versión base ya compilaba con GitHub Actions. Esta revisión incorpora editor visual, perfiles por paquete, detección de aplicación activa, joystick WASD y diagnóstico. La ampliación se considera validada cuando su propia ejecución de Actions termina correctamente y publica el APK.
+La ampliación completa se validó en GitHub Actions, ejecución #14: gradle clean assembleDebug y subida del artefacto terminaron correctamente. El APK de depuración está publicado como MapperMotoG60S-debug. La prueba de compilación no sustituye la prueba física de teclado, mouse y gestos en el Moto G60S.
 
 ## Compatibilidad y versiones
 
