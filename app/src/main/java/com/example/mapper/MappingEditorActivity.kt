@@ -34,6 +34,22 @@ class MappingEditorActivity : Activity() {
     private var bindingSensitivity = false
 
     private val autoSaveRunnable = Runnable { persistProfile() }
+    private val keyCaptureTimeout = Runnable {
+        if (waitingForKey) {
+            endKeyCapture()
+            mouseCaptureStatusText.text = "No se recibió ninguna tecla física. Revisá la conexión OTG y que Android permita filtrar teclas."
+            DiagnosticsLog.record(this, "WARN", "No se recibió una tecla física durante la captura.")
+            showMessage("No se detectó una tecla. No se asignó nada; revisá el teclado OTG y Accesibilidad.")
+        }
+    }
+    private val mouseCaptureTimeout = Runnable {
+        if (waitingForMouse) {
+            endMouseCapture()
+            mouseCaptureStatusText.text = "No se detectó el botón: Android no entregó el evento a Mapper."
+            DiagnosticsLog.record(this, "WARN", "No se recibió un botón del mouse durante la captura visible.")
+            showMessage("No se pudo detectar el mouse. No se asignó nada; Android no entregó el clic a Mapper.")
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -168,17 +184,17 @@ class MappingEditorActivity : Activity() {
             return
         }
         if (waitingForKey) {
-            waitingForKey = false
-            captureKeyButton.text = "Asignar tecla"
-            mouseCaptureStatusText.text = "Captura cancelada."
+            endKeyCapture()
+            mouseCaptureStatusText.text = "Captura de tecla cancelada."
             return
         }
 
-        waitingForMouse = false
-        captureMouseButton.text = "Capturar botón del mouse"
+        endMouseCapture()
         waitingForKey = true
         captureKeyButton.text = "Cancelar captura de tecla"
         mouseCaptureStatusText.text = "Esperando una tecla del teclado físico conectado a Mapper."
+        saveHandler.removeCallbacks(keyCaptureTimeout)
+        saveHandler.postDelayed(keyCaptureTimeout, CAPTURE_TIMEOUT_MS)
         findViewById<View>(R.id.mappingCanvas).clearFocus()
         hideKeyboard()
     }
@@ -194,21 +210,18 @@ class MappingEditorActivity : Activity() {
             return
         }
         if (waitingForMouse) {
-            waitingForMouse = false
-            captureMouseButton.text = "Capturar botón del mouse"
+            endMouseCapture()
             mouseCaptureStatusText.text = "Captura de mouse cancelada."
-            if (!InputDeviceStatus.hasRecentMouseEvent()) {
-                DiagnosticsLog.record(this, "WARN", "Mapper no recibió un clic de mouse durante la captura.")
-            }
             return
         }
 
-        waitingForKey = false
-        captureKeyButton.text = "Asignar tecla"
+        endKeyCapture()
         waitingForMouse = true
         captureMouseButton.text = "Cancelar captura del mouse"
         mouseCaptureStatusText.text =
             "Esperando clic del mouse sobre Mapper. No se capturan clics globales de otras aplicaciones."
+        saveHandler.removeCallbacks(mouseCaptureTimeout)
+        saveHandler.postDelayed(mouseCaptureTimeout, CAPTURE_TIMEOUT_MS)
         if (InputDeviceStatus.connectedMouseNames().isEmpty()) {
             DiagnosticsLog.record(this, "WARN", "Captura de mouse iniciada sin un mouse físico detectado.")
         }
@@ -233,8 +246,7 @@ class MappingEditorActivity : Activity() {
         InputDeviceStatus.markKeyboardEvent()
         val selected = canvas.selectedControl()
         if (selected == null) {
-            waitingForKey = false
-            captureKeyButton.text = "Asignar tecla"
+            endKeyCapture()
             showMessage("Seleccioná un botón antes de asignar una tecla.")
             return true
         }
@@ -243,21 +255,18 @@ class MappingEditorActivity : Activity() {
             return true
         }
         if (controls.any { it.kind == ControlKind.JOYSTICK } && ProfileRules.isJoystickKey(event.keyCode)) {
-            waitingForKey = false
-            captureKeyButton.text = "Asignar tecla"
+            endKeyCapture()
             mouseCaptureStatusText.text = "W, A, S y D quedan reservadas para el joystick."
             showMessage("No se puede asignar esa tecla a un botón mientras el joystick está activo.")
             return true
         }
         if (controls.any { it.id != selected.id && it.kind == ControlKind.BUTTON && it.keyCode == event.keyCode }) {
-            waitingForKey = false
-            captureKeyButton.text = "Asignar tecla"
+            endKeyCapture()
             showMessage("Esa tecla ya está asignada a otro botón.")
             return true
         }
 
-        waitingForKey = false
-        captureKeyButton.text = "Asignar tecla"
+        endKeyCapture()
         updateSelected(selected.copy(keyCode = event.keyCode))
         mouseCaptureStatusText.text = "Tecla asignada: " + displayKey(event.keyCode)
         showMessage("Asignada " + displayKey(event.keyCode) + ". Se guardó automáticamente.")
@@ -296,14 +305,12 @@ class MappingEditorActivity : Activity() {
     private fun assignCapturedMouseButton(button: Int) {
         val selected = canvas.selectedControl()
         if (selected == null || selected.kind != ControlKind.BUTTON) {
-            waitingForMouse = false
-            captureMouseButton.text = "Capturar botón del mouse"
+            endMouseCapture()
             showMessage("Seleccioná un botón del editor para asignarle el mouse.")
             return
         }
 
-        waitingForMouse = false
-        captureMouseButton.text = "Capturar botón del mouse"
+        endMouseCapture()
         updateSelected(selected.copy(mouseButton = button))
         val description = displayMouseButton(button)
         mouseCaptureStatusText.text = "Mouse detectado y asignado: $description."
@@ -336,6 +343,20 @@ class MappingEditorActivity : Activity() {
             MotionEvent.BUTTON_STYLUS_PRIMARY -> "botón auxiliar del lápiz"
             MotionEvent.BUTTON_STYLUS_SECONDARY -> "segundo botón auxiliar del lápiz"
             else -> "otro botón compatible (código $button)"
+        }
+    }
+
+    private fun endKeyCapture() {
+        waitingForKey = false
+        saveHandler.removeCallbacks(keyCaptureTimeout)
+        if (::captureKeyButton.isInitialized) captureKeyButton.text = "Asignar tecla"
+    }
+
+    private fun endMouseCapture() {
+        waitingForMouse = false
+        saveHandler.removeCallbacks(mouseCaptureTimeout)
+        if (::captureMouseButton.isInitialized) {
+            captureMouseButton.text = "Capturar botón del mouse"
         }
     }
 
@@ -415,10 +436,8 @@ class MappingEditorActivity : Activity() {
     }
 
     private fun cancelCaptureModes() {
-        waitingForKey = false
-        waitingForMouse = false
-        if (::captureKeyButton.isInitialized) captureKeyButton.text = "Asignar tecla"
-        if (::captureMouseButton.isInitialized) captureMouseButton.text = "Capturar botón del mouse"
+        endKeyCapture()
+        endMouseCapture()
     }
 
     override fun onStop() {
@@ -460,5 +479,6 @@ class MappingEditorActivity : Activity() {
     companion object {
         const val EXTRA_PROFILE_ID = "com.example.mapper.extra.PROFILE_ID"
         private const val AUTO_SAVE_DELAY_MS = 220L
+        private const val CAPTURE_TIMEOUT_MS = 10_000L
     }
 }
