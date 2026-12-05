@@ -13,6 +13,7 @@
 - Rediseñada la pantalla principal con Material 3 y flujo de aplicación, perfil y editor.
 - Añadidos diálogos que explican superposición, Accesibilidad y notificaciones antes de abrir Ajustes.
 - Añadida pantalla de editor compacta con calibración visual, agregar botón/joystick, captura de tecla física, captura de mouse, ajuste de tamaño y sensibilidad numérica.
+- Las capturas de tecla y mouse vencen a los 10 segundos sin evento: se cancela el modo, se muestra que Android no entregó la entrada y se registra una advertencia sin inventar asignaciones.
 - Los cambios se guardan automáticamente en almacenamiento privado con debounce y al salir del editor.
 - El editor no intenta probar gestos en su propia pantalla; informa cómo realizar la prueba real en la app vinculada.
 
