@@ -35,6 +35,14 @@
 - Añadidas pruebas unitarias para conversiones normalizadas, clamps, validación de paquetes, conflictos WASD y teclas duplicadas.
 - GitHub Actions ejecuta `clean testDebugUnitTest assembleDebug` y sube el APK debug.
 
-### Validación pendiente
-- La nueva revisión debe pasar GitHub Actions y publicar un artefacto nuevo.
-- La prueba de compilación y las pruebas unitarias no equivalen a una prueba física en Moto G60S o Free Fire.
+### Validación final
+- GitHub Actions ejecución #16, intento 2: SUCCESS.
+- Comandos ejecutados: `gradle --no-daemon clean testDebugUnitTest assembleDebug`.
+- `:app:testDebugUnitTest`: SUCCESS.
+- `:app:assembleDebug`: SUCCESS.
+- Subida de `MapperMotoG60S-debug`: SUCCESS.
+- Artefacto ID: 15956407146.
+- APK extraído: 14.331.369 bytes.
+- SHA-256 del APK: `329aa83ea1783cf8f3a92a1a3283e1bfd2b80128c532985c4639d65eafad951a`.
+- El primer intento encontró errores de integración Kotlin; se corrigieron en un segundo commit. El segundo intento sufrió HTTP 429 temporal de Maven Central al descargar JUnit y se reintentó sin cambiar las pruebas. El segundo intento terminó correctamente.
+- Compilar y pasar pruebas unitarias no equivale a una prueba física en Moto G60S o Free Fire. Esas pruebas siguen pendientes en el dispositivo.
