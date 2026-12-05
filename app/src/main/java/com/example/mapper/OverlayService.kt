@@ -121,7 +121,7 @@ class OverlayService : Service() {
         }
     }
 
-    private fun handleForegroundPackageChanged(packageName: String) {
+    private fun handleForegroundPackageChanged(packageName: String?) {
         foregroundPackage = packageName
         if (!startedByUser || hiddenForGesture) return
         refreshForCurrentPackage()
@@ -310,7 +310,7 @@ class OverlayService : Service() {
             context.stopService(Intent(context, OverlayService::class.java))
         }
 
-        fun onForegroundPackageChanged(packageName: String) {
+        fun onForegroundPackageChanged(packageName: String?) {
             activeService?.handleForegroundPackageChanged(packageName)
         }
 
