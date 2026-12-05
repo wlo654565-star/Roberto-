@@ -279,6 +279,23 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="4  ·  Activá Mapper antes de abrir la aplicación"
+            android:textAppearance="?attr/textAppearanceTitleLarge"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:layout_marginBottom="8dp"
+            android:text="Primero tocá Activar Mapper aquí. Cuando el estado indique ACTIVADO, salí de Mapper y abrí manualmente la aplicación elegida desde su icono. Mapper no abre por sí solo su pantalla encima del juego."
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/activateMapperButton"
             android:layout_width="match_parent"
