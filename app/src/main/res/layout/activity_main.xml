@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/app_name"
+            android:textAppearance="?attr/textAppearanceHeadlineSmall"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Creá perfiles de teclas y posiciones de toque para tus aplicaciones."
+            android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="Perfil"
+            android:textStyle="bold" />
+
+        <Spinner
+            android:id="@+id/profileSpinner"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="6dp" />
+
+        <EditText
+            android:id="@+id/profileNameInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Nombre del perfil (por ejemplo: Juego A)"
+            android:inputType="textCapSentences"
+            android:singleLine="true" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="Nueva asignación"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/keyCodeInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Código de tecla (ejemplo: 29 = A)"
+            android:inputType="number"
+            android:singleLine="true" />
+
+        <EditText
+            android:id="@+id/xPercentInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Posición X en porcentaje (0 a 100)"
+            android:inputType="numberDecimal|numberSigned"
+            android:singleLine="true" />
+
+        <EditText
+            android:id="@+id/yPercentInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Posición Y en porcentaje (0 a 100)"
+            android:inputType="numberDecimal|numberSigned"
+            android:singleLine="true" />
+
+        <Button
+            android:id="@+id/addMappingButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Agregar asignación" />
+
+        <TextView
+            android:id="@+id/mappingListText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:padding="12dp"
+            android:text="Todavía no hay teclas asignadas."
+            android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+        <Button
+            android:id="@+id/saveProfileButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Guardar perfil" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/importProfileButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Importar" />
+
+            <Button
+                android:id="@+id/exportProfileButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Exportar" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="Permisos y controles"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/overlayPermissionButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Permiso de superposición" />
+
+        <Button
+            android:id="@+id/accessibilitySettingsButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Activar Accesibilidad" />
+
+        <Button
+            android:id="@+id/startOverlayButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Iniciar controles flotantes" />
+
+        <Button
+            android:id="@+id/stopOverlayButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Detener controles flotantes" />
+
+        <Button
+            android:id="@+id/shizukuRequestButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Comprobar / autorizar Shizuku (opcional)" />
+
+        <TextView
+            android:id="@+id/statusText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:padding="12dp"
+            android:text="Estado de permisos"
+            android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="Aviso: las asignaciones de teclado dependen de que Android permita filtrar las teclas. El mouse no se puede interceptar globalmente en todas las aplicaciones. No se desactivan ni evaden protecciones de juegos."
+            android:textAppearance="?attr/textAppearanceSmall" />
+
+    </LinearLayout>
+</ScrollView>
