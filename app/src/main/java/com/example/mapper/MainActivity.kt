@@ -204,12 +204,19 @@ class MainActivity : Activity() {
         }
 
         val preferred = preferredProfileId ?: currentProfile?.id
+        val selectedForPackage = selectedPackage?.let {
+            ProfileStore.getProfileForPackage(this, it)?.id
+        }
         val active = ProfileStore.getActiveProfile(this)
-        val selectedIndex = filteredProfiles.indexOfFirst { it.id == preferred }
-            .takeIf { it >= 0 }
-            ?: filteredProfiles.indexOfFirst { it.id == active?.id }
-                .takeIf { it >= 0 }
-            ?: 0
+        val preferredIndex = filteredProfiles.indexOfFirst { it.id == preferred }
+        val packageIndex = filteredProfiles.indexOfFirst { it.id == selectedForPackage }
+        val activeIndex = filteredProfiles.indexOfFirst { it.id == active?.id }
+        val selectedIndex = when {
+            preferredIndex >= 0 -> preferredIndex
+            packageIndex >= 0 -> packageIndex
+            activeIndex >= 0 -> activeIndex
+            else -> 0
+        }
 
         updatingSpinners = true
         profileSpinner.adapter = ArrayAdapter(
