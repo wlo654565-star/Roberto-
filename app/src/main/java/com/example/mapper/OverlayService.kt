@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
+import android.content.res.Configuration
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
@@ -142,7 +143,7 @@ class OverlayService : Service() {
         }
 
         activeProfile = profile
-        ProfileStore.setActiveProfile(this, profile.name)
+        ProfileStore.setActiveProfile(this, profile.id)
         showProfile(profile)
     }
 
@@ -155,8 +156,8 @@ class OverlayService : Service() {
         val screenHeight = bounds.height().coerceAtLeast(1)
 
         profile.controls.forEach { control ->
-            val width = (screenWidth * control.width).toInt().coerceAtLeast(dp(34))
-            val height = (screenHeight * control.height).toInt().coerceAtLeast(dp(34))
+            val width = (screenWidth * control.width).toInt().coerceAtLeast(1).coerceAtMost(screenWidth)
+            val height = (screenHeight * control.height).toInt().coerceAtLeast(1).coerceAtMost(screenHeight)
             val params = WindowManager.LayoutParams(
                 width,
                 height,
@@ -167,8 +168,10 @@ class OverlayService : Service() {
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
-                x = (control.x * screenWidth).toInt().coerceIn(0, (screenWidth - width).coerceAtLeast(0))
-                y = (control.y * screenHeight).toInt().coerceIn(0, (screenHeight - height).coerceAtLeast(0))
+                x = CoordinateMapper.toScreenX(control.x, screenWidth)
+                    .coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+                y = CoordinateMapper.toScreenY(control.y, screenHeight)
+                    .coerceIn(0, (screenHeight - height).coerceAtLeast(0))
             }
 
             val view = OverlayView(
@@ -219,8 +222,8 @@ class OverlayService : Service() {
         try {
             windowManager.updateViewLayout(entry.view, entry.params)
             val movedControl = entry.control.copy(
-                x = (entry.params.x.toFloat() / screenWidth).coerceIn(0f, 1f - entry.control.width),
-                y = (entry.params.y.toFloat() / screenHeight).coerceIn(0f, 1f - entry.control.height)
+                x = CoordinateMapper.toNormalizedX(entry.params.x, screenWidth, entry.control.width),
+                y = CoordinateMapper.toNormalizedY(entry.params.y, screenHeight, entry.control.height)
             )
             entry.control = movedControl
             val updatedProfile = profile.copy(
@@ -263,7 +266,15 @@ class OverlayService : Service() {
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density + 0.5f).toInt()
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (startedByUser && !hiddenForGesture) {
+            refreshForCurrentPackage()
+        }
+    }
+
     override fun onDestroy() {
+        AccessibilityTouchService.getInstance()?.stopMappingInput()
         startedByUser = false
         removeAllOverlays()
         activeProfile = null

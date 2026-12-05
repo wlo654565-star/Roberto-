@@ -131,9 +131,18 @@ class OverlayView(
         when (event.actionMasked) {
             MotionEvent.ACTION_BUTTON_PRESS -> {
                 val button = event.actionButton
-                if (button == android.view.MotionEvent.BUTTON_PRIMARY ||
-                    button == android.view.MotionEvent.BUTTON_SECONDARY ||
-                    button == android.view.MotionEvent.BUTTON_TERTIARY
+                if (control.kind == ControlKind.BUTTON &&
+                    control.mouseButton == button &&
+                    button != MotionEvent.BUTTON_PRIMARY &&
+                    button != MotionEvent.BUTTON_SECONDARY &&
+                    button != MotionEvent.BUTTON_TERTIARY
+                ) {
+                    activateForMouse()
+                    return true
+                }
+                if (button == MotionEvent.BUTTON_PRIMARY ||
+                    button == MotionEvent.BUTTON_SECONDARY ||
+                    button == MotionEvent.BUTTON_TERTIARY
                 ) {
                     mouseDragButton = button
                     mouseDragging = false

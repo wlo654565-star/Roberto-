@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.nio.charset.StandardCharsets
 import java.util.UUID
 
 enum class ControlKind {
@@ -27,14 +28,19 @@ data class MapperProfile(
     val name: String,
     val targetPackage: String? = null,
     val controls: List<MappingControl> = emptyList(),
-    val joystickSensitivity: Float = 0.72f
-)
+    val joystickSensitivity: Float = DEFAULT_JOYSTICK_SENSITIVITY,
+    val id: String = UUID.randomUUID().toString()
+) {
+    companion object {
+        const val DEFAULT_JOYSTICK_SENSITIVITY = 0.72f
+    }
+}
 
 object ProfileStore {
     private const val PREFS_NAME = "mapper_profiles"
     private const val KEY_PROFILES = "profiles_json"
     private const val KEY_ACTIVE_PROFILE = "active_profile"
-    private const val FORMAT_VERSION = 2
+    private const val FORMAT_VERSION = 3
     private val lock = Any()
 
     fun getProfiles(context: Context): List<MapperProfile> {
@@ -46,8 +52,12 @@ object ProfileStore {
     fun getActiveProfile(context: Context): MapperProfile? {
         synchronized(lock) {
             val profiles = readProfiles(context)
-            val activeName = preferences(context).getString(KEY_ACTIVE_PROFILE, null)
-            return profiles.firstOrNull { it.name == activeName } ?: profiles.firstOrNull()
+            val storedActive = preferences(context).getString(KEY_ACTIVE_PROFILE, null)
+            return profiles.firstOrNull { it.id == storedActive }
+                ?: profiles.firstOrNull { it.name == storedActive }?.also {
+                    preferences(context).edit().putString(KEY_ACTIVE_PROFILE, it.id).apply()
+                }
+                ?: profiles.firstOrNull()
         }
     }
 
@@ -55,93 +65,103 @@ object ProfileStore {
         if (packageName.isNullOrBlank()) return null
         synchronized(lock) {
             val profiles = readProfiles(context)
-            val activeName = preferences(context).getString(KEY_ACTIVE_PROFILE, null)
-            val active = profiles.firstOrNull {
-                it.name == activeName && it.targetPackage == packageName
-            }
-            return active ?: profiles.firstOrNull { it.targetPackage == packageName }
+            val storedActive = preferences(context).getString(KEY_ACTIVE_PROFILE, null)
+            val active = profiles.firstOrNull { it.id == storedActive }
+                ?: profiles.firstOrNull { it.name == storedActive }
+            return active?.takeIf { it.targetPackage == packageName }
+                ?: profiles.firstOrNull { it.targetPackage == packageName }
         }
     }
 
-    fun setActiveProfile(context: Context, name: String) {
-        preferences(context).edit().putString(KEY_ACTIVE_PROFILE, name).apply()
+    fun setActiveProfile(context: Context, profileId: String) {
+        val exists = getProfiles(context).any { it.id == profileId }
+        if (!exists) return
+        preferences(context).edit().putString(KEY_ACTIVE_PROFILE, profileId).apply()
     }
 
     fun saveProfile(context: Context, profile: MapperProfile) {
-        require(profile.name.isNotBlank()) { "El perfil necesita un nombre." }
-        require(profile.targetPackage.isNullOrBlank() || PACKAGE_PATTERN.matches(profile.targetPackage)) {
-            "El paquete de aplicación no es válido."
-        }
-        require(profile.joystickSensitivity.isFinite() && profile.joystickSensitivity in 0.1f..1f) {
-            "La sensibilidad del joystick debe estar entre 10 y 100 por ciento."
-        }
-        require(profile.controls.all(::isValid)) { "Hay un control con coordenadas o asignaciones no válidas." }
+        val validationError = ProfileRules.validate(profile)
+        require(validationError == null) { validationError ?: "El perfil no es válido." }
 
         synchronized(lock) {
-            val cleanProfile = profile.copy(name = profile.name.trim())
             val profiles = readProfiles(context).toMutableList()
-            val index = profiles.indexOfFirst {
-                it.name.equals(cleanProfile.name, ignoreCase = true)
+            val existingIndex = profiles.indexOfFirst {
+                it.id == profile.id ||
+                    (it.targetPackage == profile.targetPackage &&
+                        it.name.equals(profile.name.trim(), ignoreCase = true))
             }
-            if (index >= 0) profiles[index] = cleanProfile else profiles.add(cleanProfile)
+            val cleanProfile = if (existingIndex >= 0) {
+                profile.copy(id = profiles[existingIndex].id, name = profile.name.trim())
+            } else {
+                profile.copy(name = profile.name.trim())
+            }
 
-            val array = JSONArray()
-            profiles.forEach { array.put(profileToJson(it)) }
-            preferences(context).edit()
-                .putString(KEY_PROFILES, array.toString())
-                .putString(KEY_ACTIVE_PROFILE, cleanProfile.name)
-                .apply()
+            if (existingIndex >= 0) {
+                profiles[existingIndex] = cleanProfile
+            } else {
+                profiles.add(cleanProfile)
+            }
+
+            persistProfiles(context, profiles, cleanProfile.id)
         }
     }
 
-    fun deleteProfile(context: Context, name: String) {
-        synchronized(lock) {
-            val profiles = readProfiles(context).filterNot { it.name == name }
-            val array = JSONArray()
-            profiles.forEach { array.put(profileToJson(it)) }
-            val active = preferences(context).getString(KEY_ACTIVE_PROFILE, null)
-            val editor = preferences(context).edit().putString(KEY_PROFILES, array.toString())
-            if (active == name) {
-                if (profiles.isEmpty()) editor.remove(KEY_ACTIVE_PROFILE)
-                else editor.putString(KEY_ACTIVE_PROFILE, profiles.first().name)
-            }
-            editor.apply()
-        }
-    }
-
-    fun updateControl(context: Context, profileName: String, control: MappingControl) {
-        val profile = getProfiles(context).firstOrNull { it.name == profileName } ?: return
+    fun updateControl(context: Context, profileId: String, control: MappingControl) {
+        val profile = getProfiles(context).firstOrNull { it.id == profileId } ?: return
         val updated = profile.copy(
             controls = profile.controls.map { if (it.id == control.id) control else it }
         )
         saveProfile(context, updated)
     }
 
+    fun restoreProfile(context: Context, profileId: String): MapperProfile? {
+        val profile = getProfiles(context).firstOrNull { it.id == profileId } ?: return null
+        val restored = profile.copy(
+            controls = emptyList(),
+            joystickSensitivity = MapperProfile.DEFAULT_JOYSTICK_SENSITIVITY
+        )
+        saveProfile(context, restored)
+        return getProfiles(context).firstOrNull { it.id == restored.id } ?: restored
+    }
+
+    fun deleteProfile(context: Context, profileId: String) {
+        synchronized(lock) {
+            val profiles = readProfiles(context).filterNot { it.id == profileId }
+            val activeId = preferences(context).getString(KEY_ACTIVE_PROFILE, null)
+            val nextActive = if (activeId == profileId) profiles.firstOrNull()?.id else activeId
+            persistProfiles(context, profiles, nextActive)
+        }
+    }
+
     fun serialize(profile: MapperProfile): String {
-        require(profile.name.isNotBlank()) { "El perfil necesita un nombre." }
-        require(profile.controls.all(::isValid)) { "Hay un control no válido." }
+        val validationError = ProfileRules.validate(profile)
+        require(validationError == null) { validationError ?: "El perfil no es válido." }
         return profileToJson(profile).toString(2)
     }
 
     @Throws(JSONException::class)
     fun deserialize(jsonText: String): MapperProfile {
         val json = JSONObject(jsonText)
-        val name = json.getString("name").trim()
-        require(name.isNotEmpty()) { "El archivo no contiene un nombre de perfil." }
-
-        val targetPackage = json.optString("targetPackage").takeIf { it.isNotBlank() }
-        val controlsJson = json.optJSONArray("controls")
-        val controls = if (controlsJson != null) {
-            parseControls(controlsJson)
-        } else {
-            parseLegacyMappings(json.optJSONArray("mappings") ?: JSONArray())
-        }
-
-        val sensitivity = json.optDouble("joystickSensitivity", 0.72).toFloat()
-            .coerceIn(0.1f, 1f)
-        val profile = MapperProfile(name, targetPackage, controls, sensitivity)
-        require(profile.controls.all(::isValid)) { "El archivo contiene un control fuera de rango." }
+        val profile = parseProfile(json)
+        val validationError = ProfileRules.validate(profile)
+        require(validationError == null) { validationError ?: "El archivo contiene un perfil no válido." }
         return profile
+    }
+
+    private fun persistProfiles(
+        context: Context,
+        profiles: List<MapperProfile>,
+        activeProfileId: String?
+    ) {
+        val array = JSONArray()
+        profiles.forEach { array.put(profileToJson(it)) }
+        val editor = preferences(context).edit().putString(KEY_PROFILES, array.toString())
+        if (activeProfileId.isNullOrBlank()) {
+            editor.remove(KEY_ACTIVE_PROFILE)
+        } else {
+            editor.putString(KEY_ACTIVE_PROFILE, activeProfileId)
+        }
+        editor.apply()
     }
 
     private fun readProfiles(context: Context): List<MapperProfile> {
@@ -152,10 +172,17 @@ object ProfileStore {
                 for (index in 0 until array.length()) {
                     val item = array.optJSONObject(index) ?: continue
                     try {
-                        val parsed = parseProfile(item)
-                        if (parsed.name.isNotBlank() && parsed.controls.all(::isValid)) add(parsed)
+                        val profile = parseProfile(item)
+                        if (profile.name.isNotBlank() &&
+                            profile.id.isNotBlank() &&
+                            profile.joystickSensitivity.isFinite() &&
+                            profile.joystickSensitivity in 0.1f..1f &&
+                            profile.controls.all(ProfileRules::isValidControl)
+                        ) {
+                            add(profile)
+                        }
                     } catch (_: Exception) {
-                        // Conserva los perfiles válidos aunque otro registro esté dañado.
+                        // Un elemento dañado no impide recuperar los demás perfiles válidos.
                     }
                 }
             }
@@ -173,11 +200,20 @@ object ProfileStore {
         } else {
             parseLegacyMappings(json.optJSONArray("mappings") ?: JSONArray())
         }
+
+        val legacyStableId = UUID.nameUUIDFromBytes(
+            ((targetPackage ?: "unlinked") + "|" + name).toByteArray(StandardCharsets.UTF_8)
+        ).toString()
+
         return MapperProfile(
             name = name,
             targetPackage = targetPackage,
             controls = controls,
-            joystickSensitivity = json.optDouble("joystickSensitivity", 0.72).toFloat().coerceIn(0.1f, 1f)
+            joystickSensitivity = json.optDouble(
+                "joystickSensitivity",
+                MapperProfile.DEFAULT_JOYSTICK_SENSITIVITY.toDouble()
+            ).toFloat().coerceIn(0.1f, 1f),
+            id = json.optString("id").ifBlank { legacyStableId }
         )
     }
 
@@ -201,7 +237,7 @@ object ProfileStore {
                 keyCode = item.optInt("keyCode", 0),
                 mouseButton = item.optInt("mouseButton", 0)
             )
-            if (isValid(control)) controls.add(control)
+            if (ProfileRules.isValidControl(control)) controls.add(control)
         }
         return controls
     }
@@ -220,7 +256,7 @@ object ProfileStore {
                 height = 0.12f,
                 keyCode = item.optInt("keyCode", 0)
             )
-            if (isValid(control)) controls.add(control)
+            if (ProfileRules.isValidControl(control)) controls.add(control)
         }
         return controls
     }
@@ -244,35 +280,13 @@ object ProfileStore {
 
         return JSONObject()
             .put("formatVersion", FORMAT_VERSION)
+            .put("id", profile.id)
             .put("name", profile.name.trim())
             .put("targetPackage", profile.targetPackage ?: "")
             .put("joystickSensitivity", profile.joystickSensitivity.toDouble())
             .put("controls", controls)
     }
 
-    private fun isValid(control: MappingControl): Boolean {
-        return control.id.isNotBlank() &&
-            control.label.isNotBlank() &&
-            control.x.isFinite() &&
-            control.y.isFinite() &&
-            control.width.isFinite() &&
-            control.height.isFinite() &&
-            control.x in 0f..1f &&
-            control.y in 0f..1f &&
-            control.width in 0.04f..1f &&
-            control.height in 0.04f..1f &&
-            control.x + control.width <= 1.001f &&
-            control.y + control.height <= 1.001f &&
-            control.keyCode >= 0 &&
-            control.mouseButton in 0..MotionButtons.MAX_BUTTON
-    }
-
     private fun preferences(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-
-    private val PACKAGE_PATTERN = Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
-
-    private object MotionButtons {
-        const val MAX_BUTTON = 16
-    }
 }

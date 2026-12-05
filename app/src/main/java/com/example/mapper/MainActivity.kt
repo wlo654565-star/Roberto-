@@ -2,16 +2,21 @@ package com.example.mapper
 
 import android.Manifest
 import android.app.Activity
-import android.content.Intent
-import android.content.ClipboardManager
+import android.app.AlertDialog
 import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.input.InputManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
-import android.view.View
-import android.widget.AdapterView
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -23,15 +28,58 @@ class MainActivity : Activity() {
 
     private lateinit var targetAppSpinner: Spinner
     private lateinit var profileSpinner: Spinner
-    private lateinit var profileNameInput: EditText
-    private lateinit var statusText: TextView
     private lateinit var appSubtitle: TextView
+    private lateinit var statusText: TextView
+    private lateinit var inputStatusText: TextView
     private lateinit var errorLogText: TextView
 
     private var installedApps: List<InstalledApp> = emptyList()
-    private var profiles: List<MapperProfile> = emptyList()
+    private var filteredProfiles: List<MapperProfile> = emptyList()
     private var currentProfile: MapperProfile? = null
-    private var isUpdatingSpinners = false
+    private var selectedPackage: String? = null
+    private var updatingSpinners = false
+    private val inputManager: InputManager by lazy {
+        getSystemService(INPUT_SERVICE) as InputManager
+    }
+    private val inputHandler = Handler(Looper.getMainLooper())
+    private val inputDeviceListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = updateStatus()
+        override fun onInputDeviceRemoved(deviceId: Int) = updateStatus()
+        override fun onInputDeviceChanged(deviceId: Int) = updateStatus()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        inputManager.registerInputDeviceListener(inputDeviceListener, inputHandler)
+        updateStatus()
+    }
+
+    override fun onStop() {
+        inputManager.unregisterInputDeviceListener(inputDeviceListener)
+        super.onStop()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val device = event.device
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            event.repeatCount == 0 &&
+            device != null &&
+            !device.isVirtual &&
+            event.isFromSource(InputDevice.SOURCE_KEYBOARD)
+        ) {
+            InputDeviceStatus.markKeyboardEvent()
+            updateStatus()
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            InputDeviceStatus.markMouseEvent()
+            updateStatus()
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,55 +87,53 @@ class MainActivity : Activity() {
 
         targetAppSpinner = findViewById(R.id.targetAppSpinner)
         profileSpinner = findViewById(R.id.profileSpinner)
-        profileNameInput = findViewById(R.id.profileNameInput)
-        statusText = findViewById(R.id.statusText)
         appSubtitle = findViewById(R.id.appSubtitle)
+        statusText = findViewById(R.id.statusText)
+        inputStatusText = findViewById(R.id.inputStatusText)
         errorLogText = findViewById(R.id.errorLogText)
 
-        findViewById<Button>(R.id.createProfileButton).setOnClickListener { createProfile() }
-        findViewById<Button>(R.id.saveProfileButton).setOnClickListener { saveCurrentProfile() }
+        findViewById<Button>(R.id.createProfileButton).setOnClickListener { showCreateProfileDialog() }
         findViewById<Button>(R.id.openEditorButton).setOnClickListener { openEditor() }
-        findViewById<Button>(R.id.importProfileButton).setOnClickListener { launchImport() }
-        findViewById<Button>(R.id.exportProfileButton).setOnClickListener { launchExport() }
-        findViewById<Button>(R.id.overlayPermissionButton).setOnClickListener { requestOverlayPermission() }
-        findViewById<Button>(R.id.accessibilitySettingsButton).setOnClickListener { openAccessibilitySettings() }
+        findViewById<Button>(R.id.restoreProfileButton).setOnClickListener { confirmRestoreProfile() }
+        findViewById<Button>(R.id.deleteProfileButton).setOnClickListener { confirmDeleteProfile() }
+        findViewById<Button>(R.id.overlayPermissionButton).setOnClickListener { explainOverlayPermission() }
+        findViewById<Button>(R.id.accessibilitySettingsButton).setOnClickListener { explainAccessibilityPermission() }
         findViewById<Button>(R.id.activateMapperButton).setOnClickListener { activateMapper() }
         findViewById<Button>(R.id.deactivateMapperButton).setOnClickListener { deactivateMapper() }
-        findViewById<Button>(R.id.clearLogButton).setOnClickListener {
-            DiagnosticsLog.clear(this)
-            updateStatus()
-            showMessage("Registro de errores limpiado.")
-        }
+
         findViewById<Button>(R.id.copyLogButton).setOnClickListener {
             val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(
                 ClipData.newPlainText("Mapper - diagnóstico", DiagnosticsLog.getRecent(this))
             )
-            showMessage("Registro copiado al portapapeles.")
+            showMessage("Registro copiado.")
         }
-        findViewById<Button>(R.id.shizukuRequestButton).setOnClickListener {
-            val requested = ShizukuManager.requestPermission()
-            showMessage(
-                if (requested) "Shizuku está conectado o se envió la solicitud. El modo básico no lo necesita."
-                else "Shizuku no está conectado. Mapper seguirá funcionando sin él."
-            )
+        findViewById<Button>(R.id.clearLogButton).setOnClickListener {
+            DiagnosticsLog.clear(this)
+            updateStatus()
+            showMessage("Registro limpiado.")
         }
 
         loadInstalledApps()
         configureSpinners()
-        refreshProfiles(ProfileStore.getActiveProfile(this)?.name)
+
+        val activeProfile = ProfileStore.getActiveProfile(this)
+        selectedPackage = activeProfile?.targetPackage
+        selectApplicationInSpinner(selectedPackage)
+        refreshProfiles(activeProfile?.id)
         updateStatus()
     }
 
     override fun onResume() {
         super.onResume()
-        refreshProfiles(currentProfile?.name)
+        refreshProfiles(currentProfile?.id)
         updateStatus()
     }
 
     private fun loadInstalledApps() {
-        installedApps = listOf(InstalledApp("", "Elegí una aplicación…")) +
+        installedApps = listOf(InstalledApp("", "Elegí una aplicación")) +
             InstalledApps.loadLaunchable(this)
+
         targetAppSpinner.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_item,
@@ -98,303 +144,320 @@ class MainActivity : Activity() {
     }
 
     private fun configureSpinners() {
-        targetAppSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+        targetAppSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(
-                parent: AdapterView<*>?,
+                parent: android.widget.AdapterView<*>?,
                 view: View?,
                 position: Int,
                 id: Long
             ) {
-                if (isUpdatingSpinners) return
-                val selected = installedApps.getOrNull(position) ?: return
-                val profile = currentProfile ?: return
-                currentProfile = profile.copy(targetPackage = selected.packageName.takeIf { it.isNotBlank() })
-                appSubtitle.text = if (selected.packageName.isBlank()) {
-                    "Seleccioná la aplicación donde querés que aparezcan los controles."
-                } else {
-                    selected.packageName
+                if (updatingSpinners) return
+                val app = installedApps.getOrNull(position) ?: return
+                if (selectedPackage == app.packageName) return
+                selectedPackage = app.packageName.takeIf { it.isNotBlank() }
+                currentProfile = null
+                refreshProfiles()
+            }
+
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        }
+
+        profileSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: android.widget.AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long
+            ) {
+                if (updatingSpinners) return
+                currentProfile = filteredProfiles.getOrNull(position)
+                currentProfile?.let {
+                    ProfileStore.setActiveProfile(this@MainActivity, it.id)
                 }
                 updateStatus()
             }
 
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-        }
-
-        profileSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(
-                parent: AdapterView<*>?,
-                view: View?,
-                position: Int,
-                id: Long
-            ) {
-                if (isUpdatingSpinners) return
-                val selectedName = parent?.getItemAtPosition(position)?.toString() ?: return
-                profiles.firstOrNull { it.name == selectedName }?.let { loadProfile(it) }
-            }
-
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
         }
     }
 
-    private fun refreshProfiles(selectedName: String? = null) {
-        profiles = ProfileStore.getProfiles(this)
-        val names = profiles.map { it.name }.ifEmpty { listOf("Sin perfiles guardados") }
-        isUpdatingSpinners = true
+    private fun selectApplicationInSpinner(packageName: String?) {
+        val index = installedApps.indexOfFirst { it.packageName == packageName }
+            .let { if (it < 0) 0 else it }
+        updatingSpinners = true
+        targetAppSpinner.setSelection(index)
+        updatingSpinners = false
+    }
+
+    private fun refreshProfiles(preferredProfileId: String? = null) {
+        filteredProfiles = if (selectedPackage.isNullOrBlank()) {
+            emptyList()
+        } else {
+            ProfileStore.getProfiles(this).filter { it.targetPackage == selectedPackage }
+        }
+
+        val profileLabels = if (filteredProfiles.isEmpty()) {
+            listOf("Todavía no hay perfiles")
+        } else {
+            filteredProfiles.map { it.name }
+        }
+
+        val preferred = preferredProfileId ?: currentProfile?.id
+        val active = ProfileStore.getActiveProfile(this)
+        val selectedIndex = filteredProfiles.indexOfFirst { it.id == preferred }
+            .takeIf { it >= 0 }
+            ?: filteredProfiles.indexOfFirst { it.id == active?.id }
+                .takeIf { it >= 0 }
+            ?: 0
+
+        updatingSpinners = true
         profileSpinner.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_item,
-            names
+            profileLabels
         ).also {
             it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         }
-        val index = names.indexOf(selectedName).let { if (it >= 0) it else 0 }
-        profileSpinner.setSelection(index)
-        isUpdatingSpinners = false
-
-        val selected = profiles.firstOrNull { it.name == selectedName } ?: profiles.firstOrNull()
-        if (selected != null) {
-            loadProfile(selected, updateProfileSpinner = false)
-        } else if (currentProfile == null) {
-            profileNameInput.setText("")
-            appSubtitle.text = "Creá un perfil y vinculalo con una aplicación instalada."
+        if (filteredProfiles.isNotEmpty()) {
+            profileSpinner.setSelection(selectedIndex)
+            currentProfile = filteredProfiles[selectedIndex]
+            currentProfile?.let { ProfileStore.setActiveProfile(this, it.id) }
+        } else {
+            profileSpinner.setSelection(0)
+            currentProfile = null
         }
-    }
+        updatingSpinners = false
 
-    private fun loadProfile(profile: MapperProfile, updateProfileSpinner: Boolean = true) {
-        currentProfile = profile
-        profileNameInput.setText(profile.name)
-        isUpdatingSpinners = true
-        val appIndex = installedApps.indexOfFirst { it.packageName == profile.targetPackage }
-        targetAppSpinner.setSelection(if (appIndex >= 0) appIndex else 0)
-        isUpdatingSpinners = false
-        appSubtitle.text = profile.targetPackage ?: "Este perfil todavía no tiene una aplicación asignada."
-        if (updateProfileSpinner) {
-            val index = profiles.indexOfFirst { it.name == profile.name }
-            if (index >= 0) {
-                isUpdatingSpinners = true
-                profileSpinner.setSelection(index)
-                isUpdatingSpinners = false
-            }
+        val app = installedApps.firstOrNull { it.packageName == selectedPackage }
+        appSubtitle.text = when {
+            app == null -> "Elegí primero una aplicación instalada."
+            currentProfile != null -> app.label + " · " + app.packageName
+            else -> app.label + " · Creá un perfil para empezar."
         }
+
         updateStatus()
     }
 
-    private fun createProfile() {
+    private fun showCreateProfileDialog() {
         val app = selectedApp()
         if (app == null) {
-            showMessage("Elegí primero una aplicación instalada.")
+            showMessage("Elegí una aplicación instalada primero.")
             return
         }
-        val enteredName = profileNameInput.text.toString().trim()
-        val name = enteredName.ifBlank { app.label + " - Mapper" }
-        val newProfile = MapperProfile(
-            name = name,
-            targetPackage = app.packageName,
-            controls = emptyList()
-        )
-        try {
-            ProfileStore.saveProfile(this, newProfile)
-            currentProfile = newProfile
-            refreshProfiles(name)
-            showMessage("Perfil creado para " + app.label + ".")
-        } catch (exception: Exception) {
-            DiagnosticsLog.record(this, "ERROR", "No se pudo crear el perfil.", exception)
 
-            showMessage(exception.message ?: "No se pudo crear el perfil.")
-        }
-    }
-
-    private fun saveCurrentProfile(): Boolean {
-        val profile = currentProfile
-        if (profile == null) {
-            showMessage("Creá o seleccioná un perfil primero.")
-            return false
-        }
-        val app = selectedApp()
-        if (app == null) {
-            showMessage("Elegí la aplicación a la que pertenece este perfil.")
-            return false
-        }
-        val name = profileNameInput.text.toString().trim()
-        if (name.isEmpty()) {
-            showMessage("Escribí un nombre para el perfil.")
-            return false
+        val nameInput = EditText(this).apply {
+            hint = "Nombre del perfil"
+            setSingleLine(true)
+            setText(app.label + " · Perfil")
+            setSelection(text.length)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
         }
 
-        return try {
-            val updated = profile.copy(
-                name = name,
-                targetPackage = app.packageName
-            )
-            ProfileStore.saveProfile(this, updated)
-            currentProfile = updated
-            refreshProfiles(updated.name)
-            showMessage("Perfil guardado: " + updated.name)
-            true
-        } catch (exception: Exception) {
-            DiagnosticsLog.record(this, "ERROR", "No se pudo guardar el perfil.", exception)
-
-            showMessage(exception.message ?: "No se pudo guardar el perfil.")
-            false
-        }
+        AlertDialog.Builder(this)
+            .setTitle("Crear perfil")
+            .setMessage("Este perfil quedará guardado en Mapper y vinculado a " + app.label + ".")
+            .setView(nameInput)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Crear") { _, _ ->
+                val name = nameInput.text.toString().trim()
+                if (name.isBlank()) {
+                    showMessage("Escribí un nombre para el perfil.")
+                    return@setPositiveButton
+                }
+                val duplicate = ProfileStore.getProfiles(this).any {
+                    it.targetPackage == app.packageName && it.name.equals(name, ignoreCase = true)
+                }
+                if (duplicate) {
+                    showMessage("Ya existe un perfil con ese nombre para esta aplicación.")
+                    return@setPositiveButton
+                }
+                try {
+                    val created = MapperProfile(name = name, targetPackage = app.packageName)
+                    ProfileStore.saveProfile(this, created)
+                    refreshProfiles(created.id)
+                    showMessage("Perfil creado. Ahora abrí el editor visual.")
+                } catch (exception: Exception) {
+                    DiagnosticsLog.record(this, "ERROR", "No se pudo crear el perfil.", exception)
+                    showMessage(exception.message ?: "No se pudo crear el perfil.")
+                }
+            }
+            .show()
+            .window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
     }
 
     private fun openEditor() {
         val profile = currentProfile
         if (profile == null) {
-            showMessage("Creá o seleccioná un perfil antes de abrir el editor.")
+            showMessage("Elegí una aplicación y creá o seleccioná un perfil.")
             return
         }
-        if (!saveCurrentProfile()) return
-        val current = currentProfile ?: return
         startActivity(
             Intent(this, MappingEditorActivity::class.java)
-                .putExtra(MappingEditorActivity.EXTRA_PROFILE_NAME, current.name)
+                .putExtra(MappingEditorActivity.EXTRA_PROFILE_ID, profile.id)
         )
     }
 
-    private fun selectedApp(): InstalledApp? {
-        val index = targetAppSpinner.selectedItemPosition
-        return installedApps.getOrNull(index)?.takeIf { it.packageName.isNotBlank() }
-    }
-
-    private fun requestOverlayPermission() {
-        if (Settings.canDrawOverlays(this)) {
-            showMessage("El permiso de superposición ya está concedido.")
+    private fun confirmRestoreProfile() {
+        val profile = currentProfile
+        if (profile == null) {
+            showMessage("Seleccioná un perfil primero.")
             return
         }
-        startActivity(
-            Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:" + packageName)
+
+        AlertDialog.Builder(this)
+            .setTitle("Restaurar perfil")
+            .setMessage(
+                "Se quitarán todos los botones y asignaciones de este perfil y la sensibilidad volverá al 72%. " +
+                    "La aplicación vinculada y el nombre se conservarán."
             )
-        )
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Restaurar") { _, _ ->
+                try {
+                    val restored = ProfileStore.restoreProfile(this, profile.id)
+                    currentProfile = restored
+                    refreshProfiles(restored?.id)
+                    OverlayService.refreshIfRunning()
+                    showMessage("Perfil restaurado.")
+                } catch (exception: Exception) {
+                    DiagnosticsLog.record(this, "ERROR", "No se pudo restaurar el perfil.", exception)
+                    showMessage(exception.message ?: "No se pudo restaurar el perfil.")
+                }
+            }
+            .show()
     }
 
-    private fun openAccessibilitySettings() {
-        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    private fun confirmDeleteProfile() {
+        val profile = currentProfile
+        if (profile == null) {
+            showMessage("Seleccioná un perfil primero.")
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Eliminar perfil")
+            .setMessage("Se eliminarán este perfil y todos sus controles guardados. Esta acción no se puede deshacer.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Eliminar") { _, _ ->
+                ProfileStore.deleteProfile(this, profile.id)
+                currentProfile = null
+                refreshProfiles()
+                OverlayService.refreshIfRunning()
+                showMessage("Perfil eliminado.")
+            }
+            .show()
     }
 
-    private fun activateMapper(allowWithoutNotificationPermission: Boolean = false) {
-        if (!saveCurrentProfile()) return
+    private fun explainOverlayPermission() {
+        if (Settings.canDrawOverlays(this)) {
+            showMessage("La superposición ya está autorizada.")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Permitir controles flotantes")
+            .setMessage(
+                "Mapper necesita mostrar los botones configurados encima de la aplicación elegida. " +
+                    "Los controles se ocultan al salir de esa aplicación. Android te pedirá autorizarlo en Ajustes."
+            )
+            .setNegativeButton("Ahora no", null)
+            .setPositiveButton("Abrir ajustes") { _, _ ->
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + packageName)
+                    )
+                )
+            }
+            .show()
+    }
+
+    private fun explainAccessibilityPermission() {
+        if (AccessibilityTouchService.isEnabled(this)) {
+            showMessage("Accesibilidad ya está activada.")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Activar Accesibilidad")
+            .setMessage(
+                "Mapper utiliza Accesibilidad para recibir las teclas físicas que Android permita filtrar, " +
+                    "detectar qué aplicación está abierta y enviar los toques que configuraste. " +
+                    "No lee contraseñas, textos ni contenido de otras aplicaciones. Tenés que habilitar Mapper manualmente."
+            )
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Abrir Accesibilidad") { _, _ ->
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            .show()
+    }
+
+    private fun activateMapper() {
         val profile = currentProfile
         if (profile == null || profile.targetPackage.isNullOrBlank()) {
-            showMessage("Guardá primero un perfil vinculado a una aplicación.")
+            showMessage("Elegí una aplicación y un perfil primero.")
             return
         }
         if (profile.controls.isEmpty()) {
-            showMessage("Agregá al menos un botón o joystick en el editor visual.")
+            showMessage("Primero agregá un botón o joystick en el editor visual.")
             return
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            !allowWithoutNotificationPermission &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(
-                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                REQUEST_NOTIFICATIONS
-            )
-            return
-        }
+
         if (!Settings.canDrawOverlays(this)) {
-            requestOverlayPermission()
-            showMessage("Concedé el permiso de mostrar sobre otras aplicaciones y volvé a activar Mapper.")
+            explainOverlayPermission()
             return
         }
         if (!AccessibilityTouchService.isEnabled(this)) {
-            showMessage("Activá Mapper en los ajustes de Accesibilidad.")
-            openAccessibilitySettings()
+            explainAccessibilityPermission()
             return
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            explainNotificationPermission()
+            return
+        }
+
+        startOverlayService(profile)
+    }
+
+    private fun explainNotificationPermission() {
+        AlertDialog.Builder(this)
+            .setTitle("Notificación de Mapper")
+            .setMessage(
+                "Mapper muestra una notificación persistente mientras los controles están activos. " +
+                    "En Android 13 o posterior podés permitir las notificaciones o continuar sin mostrarlas en la bandeja."
+            )
+            .setNegativeButton("Continuar sin permiso") { _, _ ->
+                startOverlayService(currentProfile)
+            }
+            .setPositiveButton("Permitir") { _, _ ->
+                requestPermissions(
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    REQUEST_NOTIFICATIONS
+                )
+            }
+            .show()
+    }
+
+    private fun startOverlayService(profile: MapperProfile?) {
+        if (profile == null) return
         try {
+            ProfileStore.setActiveProfile(this, profile.id)
             OverlayService.start(this)
-            showMessage("Mapper activado. Los controles aparecerán solo al abrir " + profile.targetPackage + ".")
+            showMessage("Mapper está activo. Los controles aparecerán solo en la aplicación del perfil.")
         } catch (exception: Exception) {
             DiagnosticsLog.record(this, "ERROR", "Android no permitió iniciar Mapper.", exception)
-
             showMessage(exception.message ?: "Android no permitió iniciar Mapper.")
         }
     }
 
     private fun deactivateMapper() {
         OverlayService.stop(this)
+        AccessibilityTouchService.getInstance()?.stopMappingInput()
         updateStatus()
-        showMessage("Mapper desactivado.")
+        showMessage("Mapper desactivado. Se detuvieron las asignaciones activas.")
     }
 
-    private fun launchExport() {
-        val profile = currentProfile
-        if (profile == null) {
-            showMessage("Seleccioná un perfil para exportar.")
-            return
-        }
-        if (!saveCurrentProfile()) return
-        val current = currentProfile ?: return
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/json"
-            putExtra(
-                Intent.EXTRA_TITLE,
-                "mapper_" + current.name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json"
-            )
-        }
-        startActivityForResult(intent, REQUEST_EXPORT)
-    }
-
-    private fun launchImport() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/json"
-        }
-        startActivityForResult(intent, REQUEST_IMPORT)
-    }
-
-    @Deprecated("Se conserva compatibilidad con el selector de documentos del sistema.")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
-
-        when (requestCode) {
-            REQUEST_EXPORT -> exportProfile(uri)
-            REQUEST_IMPORT -> importProfile(uri)
-        }
-    }
-
-    private fun exportProfile(uri: Uri) {
-        try {
-            val profile = currentProfile ?: throw IllegalStateException("No hay perfil seleccionado.")
-            val json = ProfileStore.serialize(profile)
-            contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                it.write(json)
-            } ?: throw IllegalStateException("No se pudo abrir el archivo de destino.")
-            showMessage("Perfil exportado como JSON.")
-        } catch (exception: Exception) {
-            DiagnosticsLog.record(this, "ERROR", "No se pudo exportar el perfil.", exception)
-
-            showMessage(exception.message ?: "No se pudo exportar el perfil.")
-        }
-    }
-
-    private fun importProfile(uri: Uri) {
-        try {
-            val json = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
-                it.readText()
-            } ?: throw IllegalStateException("No se pudo leer el archivo.")
-            val imported = ProfileStore.deserialize(json)
-            ProfileStore.saveProfile(this, imported)
-            currentProfile = imported
-            refreshProfiles(imported.name)
-            showMessage("Perfil importado: " + imported.name)
-        } catch (exception: Exception) {
-            DiagnosticsLog.record(this, "ERROR", "El archivo no es un perfil válido.", exception)
-
-            showMessage(exception.message ?: "El archivo no es un perfil válido.")
-        }
-    }
-
-    @Deprecated("Se conserva el callback para compatibilidad con Android 12.")
+    @Deprecated("Se conserva el callback de permisos compatible con Android 12+.")
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
@@ -403,36 +466,46 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_NOTIFICATIONS) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                activateMapper()
+                startOverlayService(currentProfile)
             } else {
-                showMessage("Sin permiso de notificaciones el aviso puede quedar limitado. Se intentará activar Mapper.")
-                activateMapper(allowWithoutNotificationPermission = true)
+                showMessage("Notificaciones no autorizadas. Mapper seguirá funcionando con el aviso limitado por Android.")
+                startOverlayService(currentProfile)
             }
         }
     }
 
+    private fun selectedApp(): InstalledApp? {
+        return installedApps.getOrNull(targetAppSpinner.selectedItemPosition)
+            ?.takeIf { it.packageName.isNotBlank() }
+    }
+
     private fun updateStatus() {
+        val profile = currentProfile
+        val activeText = if (OverlayService.isRunning()) {
+            "Mapper: ACTIVADO"
+        } else {
+            "Mapper: desactivado"
+        }
         val overlayText = if (Settings.canDrawOverlays(this)) {
             "Superposición: autorizada"
         } else {
-            "Superposición: falta permiso"
+            "Superposición: falta autorización"
         }
         val accessibilityText = if (AccessibilityTouchService.isEnabled(this)) {
             "Accesibilidad: activada"
         } else {
-            "Accesibilidad: desactivada"
+            "Accesibilidad: pendiente"
         }
-        val activeText = if (OverlayService.isRunning()) "Mapper: activado" else "Mapper: desactivado"
-        val targetText = currentProfile?.targetPackage ?: "sin aplicación vinculada"
+
         statusText.text = listOf(
             activeText,
+            "Perfil: " + (profile?.name ?: "ninguno seleccionado"),
+            "Aplicación: " + (profile?.targetPackage ?: "ninguna"),
             overlayText,
             accessibilityText,
-            "Perfil: " + (currentProfile?.name ?: "ninguno"),
-            "Aplicación: " + targetText,
-            MouseInputMonitor.statusText(),
-            ShizukuManager.statusText()
-        ).joinToString(separator = "\n")
+            "Shizuku: opcional; no se utiliza para enviar entradas"
+        ).joinToString("\n")
+        inputStatusText.text = InputDeviceStatus.statusText()
         errorLogText.text = DiagnosticsLog.getRecent(this)
     }
 
@@ -441,9 +514,10 @@ class MainActivity : Activity() {
         updateStatus()
     }
 
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
+
     companion object {
-        private const val REQUEST_EXPORT = 4101
-        private const val REQUEST_IMPORT = 4102
-        private const val REQUEST_NOTIFICATIONS = 4103
+        private const val REQUEST_NOTIFICATIONS = 5101
     }
 }

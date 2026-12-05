@@ -12,6 +12,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
 import android.util.Log
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -38,15 +39,14 @@ class AccessibilityTouchService : AccessibilityService() {
             }
             Log.i(TAG, "Servicio de Accesibilidad conectado.")
         } catch (exception: Exception) {
+            DiagnosticsLog.record(this, "ERROR", "No se pudieron activar los eventos de teclado.", exception)
             Log.e(TAG, "No se pudieron activar los eventos de teclado.", exception)
         }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            event.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED
-        ) {
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             return
         }
 
@@ -60,12 +60,19 @@ class AccessibilityTouchService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        stopJoystick()
-        OverlayService.hideForGesture()
+        stopMappingInput()
+        OverlayService.stopForAccessibility(this)
         Log.w(TAG, "Android interrumpió el servicio de Accesibilidad.")
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        val device = event.device
+        if (device != null && !device.isVirtual &&
+            event.isFromSource(InputDevice.SOURCE_KEYBOARD)
+        ) {
+            InputDeviceStatus.markKeyboardEvent()
+        }
+
         if (event.action == KeyEvent.ACTION_UP) {
             if (consumedKeyCodes.remove(event.keyCode)) {
                 if (event.keyCode in JOYSTICK_KEY_CODES) {
@@ -79,6 +86,7 @@ class AccessibilityTouchService : AccessibilityService() {
 
         if (event.action != KeyEvent.ACTION_DOWN) return false
         if (event.repeatCount > 0) return event.keyCode in consumedKeyCodes
+        if (!OverlayService.isRunning()) return false
 
         val packageName = foregroundPackage ?: return false
         val profile = ProfileStore.getProfileForPackage(this, packageName) ?: return false
@@ -99,6 +107,11 @@ class AccessibilityTouchService : AccessibilityService() {
 
         consumedKeyCodes.add(event.keyCode)
         if (!performMappedTap(control)) {
+            DiagnosticsLog.record(
+                this,
+                "WARN",
+                "Android no aceptó el toque asignado a " + control.label
+            )
             Log.w(TAG, "Android no aceptó el toque asignado a " + control.label)
         }
         return true
@@ -106,10 +119,10 @@ class AccessibilityTouchService : AccessibilityService() {
 
     fun performMappedTap(control: MappingControl): Boolean {
         return try {
-            clearJoystickState()
+            stopJoystick()
             val bounds: Rect = screenBounds()
-            val x = bounds.left + bounds.width() * (control.x + control.width / 2f)
-            val y = bounds.top + bounds.height() * (control.y + control.height / 2f)
+            val x = bounds.left + CoordinateMapper.centerX(control, bounds.width())
+            val y = bounds.top + CoordinateMapper.centerY(control, bounds.height())
             val path = Path().apply { moveTo(x, y) }
             val gesture = GestureDescription.Builder()
                 .addStroke(GestureDescription.StrokeDescription(path, 0L, TAP_DURATION_MS))
@@ -124,6 +137,7 @@ class AccessibilityTouchService : AccessibilityService() {
                     }
 
                     override fun onCancelled(gestureDescription: GestureDescription?) {
+                        DiagnosticsLog.record(this@AccessibilityTouchService, "WARN", "Android canceló el toque asignado.")
                         OverlayService.restoreAfterGesture()
                         Log.w(TAG, "Android canceló el toque enviado.")
                     }
@@ -250,9 +264,12 @@ class AccessibilityTouchService : AccessibilityService() {
         }
     }
 
+    fun stopMappingInput() {
+        stopJoystick()
+    }
+
     private fun stopJoystick() {
         pressedJoystickKeys.clear()
-        consumedKeyCodes.removeAll(JOYSTICK_KEY_CODES)
         if (activeJoystickControl == null) return
         if (joystickStroke == null && !joystickDispatchInFlight) {
             clearJoystickState()
@@ -276,7 +293,7 @@ class AccessibilityTouchService : AccessibilityService() {
     }
 
     override fun onDestroy() {
-        stopJoystick()
+        stopMappingInput()
         foregroundPackage = null
         if (activeService === this) {
             activeService = null

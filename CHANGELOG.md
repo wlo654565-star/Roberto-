@@ -1,39 +1,40 @@
 # ChangeLog - Mapper Moto G60S
 
-## 2026-12-05 - Revisión y ampliación del proyecto
+## Siguiente etapa - Configuración interna y editor guiado
 
-### Errores de compilación corregidos antes de ampliar
+### Almacenamiento y perfiles
+- Añadido identificador estable a cada perfil; evita que perfiles con el mismo nombre en distintas aplicaciones se sobrescriban.
+- Se conserva SharedPreferences privado y se guardan perfiles, controles y sensibilidad dentro de la aplicación.
+- Añadidas operaciones de restaurar y eliminar por identificador.
+- El formato anterior se lee para conservar perfiles existentes.
+- Los botones de importación/exportación JSON dejan de formar parte del flujo principal.
 
-- Sustituida la configuración obsoleta kotlinOptions.jvmTarget por kotlin.compilerOptions.jvmTarget para Kotlin 2.3.21.
-- Corregida la referencia a textAppearanceSmall en activity_main.xml, que impedía enlazar los recursos Android.
-- Actualizada la acción android-actions/setup-android de v3 a v4 después de que la configuración del SDK fallara en Actions.
-- Conservada la combinación AGP 8.13.2 / Gradle 8.13 / JDK 17 que superó la compilación base.
-- Compilación base verificada en GitHub Actions, ejecución #10: clean assembleDebug y subida del artefacto debug completadas.
+### Interfaz y editor
+- Rediseñada la pantalla principal con Material 3 y flujo de aplicación, perfil y editor.
+- Añadidos diálogos que explican superposición, Accesibilidad y notificaciones antes de abrir Ajustes.
+- Añadida pantalla de editor compacta con calibración visual, agregar botón/joystick, captura de tecla física, captura de mouse, ajuste de tamaño y sensibilidad numérica.
+- Los cambios se guardan automáticamente en almacenamiento privado con debounce y al salir del editor.
+- El editor no intenta probar gestos en su propia pantalla; informa cómo realizar la prueba real en la app vinculada.
 
-### Ampliación incluida en esta revisión
+### Teclado, mouse y seguridad
+- El filtro de teclas solo realiza asignaciones cuando OverlayService está activo y el paquete objetivo está en primer plano.
+- La captura de asignación valida que el evento proceda de un teclado físico no virtual.
+- W/A/S/D quedan reservadas al joystick y se evitan teclas duplicadas.
+- Se limpia el estado de teclado/joystick al desactivar, cambiar de app, interrumpirse Accesibilidad o destruir el servicio.
+- Se puede capturar el botón de mouse recibido mientras Mapper está visible, incluidos botones compatibles adicionales de un solo bit.
+- El estado diferencia dispositivo detectado de evento recibido por Mapper.
+- El apuntado por movimiento relativo del mouse en otras aplicaciones se declara no disponible.
+- Shizuku se conserva opcional, pero no se presenta como mecanismo de entrada activo.
 
-- Reemplazado el modelo de asignación puntual por controles con ID, tipo, nombre, x, y, width, height, código de tecla y botón de mouse.
-- Añadido targetPackage y sensibilidad de joystick a cada perfil.
-- Añadido selector de aplicaciones instaladas mediante intents Launcher y package visibility declarada.
-- Añadido MappingEditorActivity y MappingEditorView para agregar, seleccionar y recolocar controles con el dedo.
-- Añadidos campos de edición para nombre, tecla, mouse, posición y tamaño; captura de tecla física y prueba de toque.
-- Añadido joystick WASD con sensibilidad ajustable y gestos continuos encadenados.
-- Reemplazada la antigua barra flotante única por ventanas pequeñas independientes por control.
-- Añadida detección de cambios de ventana para mostrar las ventanas solo sobre el paquete seleccionado.
-- Añadido clic, arrastre y recolocación con mouse solo en la capa visible de Mapper, sin captura global.
-- Añadida compatibilidad de lectura para perfiles JSON antiguos.
-- Añadido estado del mouse y registro local de errores/advertencias visible y copiable.
-- Mantenido Shizuku como opción informativa, sin convertirlo en requisito del modo básico.
+### Coordenadas y rotación
+- Añadido CoordinateMapper para utilizar las mismas coordenadas normalizadas en editor, pantalla y superposición.
+- La vista previa usa el área completa de calibración, sin el margen interno que desalineaba posiciones.
+- La capa flotante recalcula las ventanas ante cambios de configuración/orientación.
 
-### Validación de compilación
+### Pruebas
+- Añadidas pruebas unitarias para conversiones normalizadas, clamps, validación de paquetes, conflictos WASD y teclas duplicadas.
+- GitHub Actions ejecuta `clean testDebugUnitTest assembleDebug` y sube el APK debug.
 
-- GitHub Actions ejecución #13: SUCCESS (compilación Kotlin y empaquetado).
-- GitHub Actions ejecución #14: SUCCESS tras limitar los eventos de detección de foreground a TYPE_WINDOW_STATE_CHANGED para evitar reacciones a las ventanas flotantes de Mapper.
-- Tarea ejecutada: gradle --no-daemon clean assembleDebug.
-- Build debug APK: SUCCESS.
-- Upload debug APK: SUCCESS.
-- Artefacto final: MapperMotoG60S-debug (ID 15955305229; APK de depuración dentro del ZIP).
-- Tamaño del APK extraído: 14.309.737 bytes.
-- Integridad del ZIP: verificada sin errores.
-- SHA-256 del APK extraído: ae373bb5f004e464f00353e805129a0f088f865a93c9e3e2a6b97ac45a99bc9c.
-- No se declara probado físicamente el comportamiento en Moto G60S, Free Fire ni otros juegos; requiere instalación y prueba real en el dispositivo.
+### Validación pendiente
+- La nueva revisión debe pasar GitHub Actions y publicar un artefacto nuevo.
+- La prueba de compilación y las pruebas unitarias no equivalen a una prueba física en Moto G60S o Free Fire.

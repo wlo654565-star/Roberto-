@@ -2,399 +2,452 @@ package com.example.mapper
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.InputDevice
 import android.view.KeyEvent
-import android.view.ViewGroup
-import android.widget.ArrayAdapter
+import android.view.MotionEvent
+import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
 import android.widget.SeekBar
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
-import android.text.Editable
-import android.text.TextWatcher
-import android.graphics.Color
-import android.view.Gravity
-import android.widget.ScrollView
 
 class MappingEditorActivity : Activity() {
 
     private lateinit var profile: MapperProfile
     private lateinit var canvas: MappingEditorView
-    private lateinit var selectedInfo: TextView
-    private lateinit var labelInput: EditText
-    private lateinit var keyCodeInput: EditText
-    private lateinit var xInput: EditText
-    private lateinit var yInput: EditText
-    private lateinit var widthInput: EditText
-    private lateinit var heightInput: EditText
-    private lateinit var mouseSpinner: Spinner
-    private lateinit var sensitivitySeekBar: SeekBar
+    private lateinit var selectedControlText: TextView
     private lateinit var captureKeyButton: Button
+    private lateinit var captureMouseButton: Button
+    private lateinit var mouseCaptureStatusText: TextView
+    private lateinit var sensitivitySeekBar: SeekBar
+    private lateinit var sensitivityValue: TextView
+    private lateinit var saveStatusText: TextView
 
-    private var selectedControlId: String? = null
-    private var bindingFields = false
-    private var waitingForKey = false
+    private val saveHandler = Handler(Looper.getMainLooper())
     private var controls: List<MappingControl> = emptyList()
+    private var selectedControlId: String? = null
+    private var waitingForKey = false
+    private var waitingForMouse = false
+    private var bindingSensitivity = false
 
-    private val mouseButtons = listOf(
-        "Sin asignar",
-        "Clic izquierdo",
-        "Clic derecho",
-        "Clic central"
-    )
-    private val mouseButtonValues = listOf(
-        0,
-        android.view.MotionEvent.BUTTON_PRIMARY,
-        android.view.MotionEvent.BUTTON_SECONDARY,
-        android.view.MotionEvent.BUTTON_TERTIARY
-    )
+    private val autoSaveRunnable = Runnable { persistProfile() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        val profileName = intent.getStringExtra(EXTRA_PROFILE_NAME)
-        profile = ProfileStore.getProfiles(this).firstOrNull { it.name == profileName }
+        val profileId = intent.getStringExtra(EXTRA_PROFILE_ID)
+        profile = ProfileStore.getProfiles(this).firstOrNull { it.id == profileId }
             ?: ProfileStore.getActiveProfile(this)
             ?: run {
                 finish()
                 return
             }
+
         controls = profile.controls.toList()
-        buildScreen()
-        canvas.setControls(controls, selectedControlId)
+        setContentView(R.layout.activity_mapping_editor)
+
+        findViewById<TextView>(R.id.editorProfileSubtitle).text =
+            profile.name + " · " + (profile.targetPackage ?: "Sin aplicación vinculada")
+
+        canvas = findViewById(R.id.mappingCanvas)
+        selectedControlText = findViewById(R.id.selectedControlText)
+        captureKeyButton = findViewById(R.id.assignKeyButton)
+        captureMouseButton = findViewById(R.id.captureMouseButton)
+        mouseCaptureStatusText = findViewById(R.id.mouseCaptureStatusText)
+        sensitivitySeekBar = findViewById(R.id.joystickSensitivitySeekBar)
+        sensitivityValue = findViewById(R.id.joystickSensitivityValue)
+        saveStatusText = findViewById(R.id.editorSaveStatusText)
+
+        canvas.onSelectionChanged = { control ->
+            selectedControlId = control?.id
+            renderSelectedControl(control)
+        }
+        canvas.onControlsChanged = { changed ->
+            controls = changed.toList()
+            renderSelectedControl(canvas.selectedControl())
+            scheduleAutoSave()
+        }
+        canvas.onPreviewTest = {
+            showMessage(
+                "Esta vista es una calibración. Para probar una entrada real, guardá automáticamente y abrí la aplicación del perfil."
+            )
+        }
+
+        canvas.setControls(controls)
+        sensitivitySeekBar.progress = (profile.joystickSensitivity * 100f).toInt().coerceIn(10, 100)
+        updateSensitivityLabel(sensitivitySeekBar.progress)
+
+        findViewById<Button>(R.id.addButtonControlButton).setOnClickListener {
+            val index = controls.count { it.kind == ControlKind.BUTTON } + 1
+            canvas.addControl(
+                MappingControl(
+                    label = "Botón $index",
+                    kind = ControlKind.BUTTON,
+                    x = 0.40f,
+                    y = 0.40f,
+                    width = 0.16f,
+                    height = 0.12f
+                )
+            )
+        }
+
+        findViewById<Button>(R.id.addJoystickControlButton).setOnClickListener {
+            if (controls.any { it.kind == ControlKind.JOYSTICK }) {
+                showMessage("Este perfil ya tiene un joystick WASD.")
+                return@setOnClickListener
+            }
+            if (controls.any { it.kind == ControlKind.BUTTON && ProfileRules.isJoystickKey(it.keyCode) }) {
+                showMessage("Primero cambiá las teclas W, A, S o D de los botones existentes. Esas teclas quedarán reservadas para el joystick.")
+                return@setOnClickListener
+            }
+            canvas.addControl(
+                MappingControl(
+                    label = "WASD",
+                    kind = ControlKind.JOYSTICK,
+                    x = 0.08f,
+                    y = 0.62f,
+                    width = 0.25f,
+                    height = 0.25f
+                )
+            )
+        }
+
+        captureKeyButton.setOnClickListener { toggleKeyCapture() }
+        captureMouseButton.setOnClickListener { toggleMouseCapture() }
+
+        findViewById<Button>(R.id.smallerControlButton).setOnClickListener {
+            resizeSelected(0.90f)
+        }
+        findViewById<Button>(R.id.biggerControlButton).setOnClickListener {
+            resizeSelected(1.10f)
+        }
+        findViewById<Button>(R.id.previewTestButton).setOnClickListener {
+            canvas.requestPreviewTest()
+        }
+        findViewById<Button>(R.id.deleteControlButton).setOnClickListener {
+            val removed = canvas.removeSelected()
+            if (removed == null) {
+                showMessage("Tocá primero el control que querés quitar.")
+            } else {
+                selectedControlId = null
+                renderSelectedControl(null)
+                showMessage("Control quitado. El cambio ya está guardándose.")
+            }
+        }
+        findViewById<Button>(R.id.finishEditorButton).setOnClickListener {
+            finishEditor()
+        }
+
+        sensitivitySeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!bindingSensitivity && fromUser) {
+                    profile = profile.copy(joystickSensitivity = progress.coerceIn(10, 100) / 100f)
+                    updateSensitivityLabel(progress)
+                    scheduleAutoSave()
+                }
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
+
+        renderSelectedControl(controls.firstOrNull())
+        saveStatusText.text = "Los cambios se guardan automáticamente en Mapper."
     }
 
-    private fun buildScreen() {
-        val scrollView = ScrollView(this)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(24))
-            setBackgroundColor(Color.rgb(15, 21, 32))
+    private fun toggleKeyCapture() {
+        val selected = canvas.selectedControl()
+        if (selected == null) {
+            showMessage("Seleccioná un botón antes de asignar una tecla.")
+            return
         }
-        scrollView.addView(root)
-        setContentView(scrollView)
+        if (selected.kind == ControlKind.JOYSTICK) {
+            showMessage("El joystick usa W, A, S y D. No necesita una tecla única.")
+            return
+        }
+        if (waitingForKey) {
+            waitingForKey = false
+            captureKeyButton.text = "Asignar tecla"
+            mouseCaptureStatusText.text = "Captura cancelada."
+            return
+        }
 
-        root.addView(textView("Editor visual", 24f, Color.WHITE, true))
-        root.addView(textView(
-            "Agregá controles, tocá uno y movelo con el dedo. Las posiciones se guardan en proporciones de pantalla.",
-            14f,
-            Color.LTGRAY
-        ).apply { setPadding(0, dp(6), 0, dp(14)) })
+        waitingForMouse = false
+        captureMouseButton.text = "Capturar botón del mouse"
+        waitingForKey = true
+        captureKeyButton.text = "Cancelar captura de tecla"
+        mouseCaptureStatusText.text = "Esperando una tecla del teclado físico conectado a Mapper."
+        findViewById<View>(R.id.mappingCanvas).clearFocus()
+        hideKeyboard()
+    }
 
-        canvas = MappingEditorView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(270)
-            )
-            onSelectionChanged = { control -> bindSelectedControl(control) }
-            onControlsChanged = { changed ->
-                controls = changed
-                val selected = controls.firstOrNull { it.id == selectedControlId }
-                selectedInfo.text = selected?.let { coordinateSummary(it) } ?: "Ningún control seleccionado"
+    private fun toggleMouseCapture() {
+        val selected = canvas.selectedControl()
+        if (selected == null) {
+            showMessage("Seleccioná un botón antes de capturar el mouse.")
+            return
+        }
+        if (selected.kind == ControlKind.JOYSTICK) {
+            showMessage("El botón del mouse se asigna a botones, no al joystick WASD.")
+            return
+        }
+        if (waitingForMouse) {
+            waitingForMouse = false
+            captureMouseButton.text = "Capturar botón del mouse"
+            mouseCaptureStatusText.text = "Captura de mouse cancelada."
+            if (!InputDeviceStatus.hasRecentMouseEvent()) {
+                DiagnosticsLog.record(this, "WARN", "Mapper no recibió un clic de mouse durante la captura.")
             }
-            onPreviewTest = { control -> testControl(control) }
-        }
-        root.addView(canvas)
-
-        val addRow = horizontalRow()
-        addRow.addView(actionButton("＋ Botón") {
-            val button = MappingControl(
-                label = "Botón",
-                kind = ControlKind.BUTTON,
-                x = 0.40f,
-                y = 0.40f,
-                width = 0.16f,
-                height = 0.12f
-            )
-            addControl(button)
-        }, weightedParams())
-        addRow.addView(actionButton("＋ Joystick") {
-            val joystick = MappingControl(
-                label = "WASD",
-                kind = ControlKind.JOYSTICK,
-                x = 0.08f,
-                y = 0.62f,
-                width = 0.25f,
-                height = 0.25f
-            )
-            addControl(joystick)
-        }, weightedParams())
-        root.addView(addRow)
-
-        selectedInfo = textView("Seleccioná un control para editarlo", 13f, Color.rgb(145, 205, 255), true)
-        selectedInfo.setPadding(0, dp(12), 0, dp(10))
-        root.addView(selectedInfo)
-
-        root.addView(textView("Propiedades del control", 17f, Color.WHITE, true))
-        labelInput = editField("Nombre visible", android.text.InputType.TYPE_CLASS_TEXT)
-        keyCodeInput = editField("Código de tecla (ejemplo: A = 29)", android.text.InputType.TYPE_CLASS_NUMBER)
-        xInput = editField("X: posición izquierda en %", android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        yInput = editField("Y: posición superior en %", android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        widthInput = editField("Ancho en %", android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        heightInput = editField("Alto en %", android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
-
-        root.addView(labelInput)
-        root.addView(keyCodeInput)
-        val captureRow = horizontalRow()
-        captureKeyButton = actionButton("Capturar tecla física") {
-            waitingForKey = true
-            captureKeyButton.text = "Presioná una tecla…"
-            showMessage("Presioná la tecla del teclado OTG que querés asignar.")
-        }
-        captureRow.addView(captureKeyButton, weightedParams())
-        captureRow.addView(actionButton("Probar") {
-            canvas.requestPreviewTest()
-        }, weightedParams())
-        root.addView(captureRow)
-
-        root.addView(textView("Botón del mouse", 14f, Color.WHITE, true))
-        mouseSpinner = Spinner(this)
-        mouseSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_item,
-            mouseButtons
-        ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        root.addView(mouseSpinner)
-
-        root.addView(textView("Tamaño y posición", 14f, Color.WHITE, true).apply {
-            setPadding(0, dp(10), 0, dp(4))
-        })
-        root.addView(xInput)
-        root.addView(yInput)
-        root.addView(widthInput)
-        root.addView(heightInput)
-
-        root.addView(textView("Sensibilidad del joystick WASD", 14f, Color.WHITE, true).apply {
-            setPadding(0, dp(12), 0, dp(4))
-        })
-        sensitivitySeekBar = SeekBar(this).apply {
-            max = 100
-            progress = (profile.joystickSensitivity * 100f).toInt()
-            min = 10
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    if (fromUser) {
-                        profile = profile.copy(joystickSensitivity = progress.coerceIn(10, 100) / 100f)
-                    }
-                }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
-            })
-        }
-        root.addView(sensitivitySeekBar)
-
-        val bottomRow = horizontalRow()
-        bottomRow.addView(actionButton("Eliminar control") {
-            val removed = canvas.removeSelected()
-            if (removed == null) showMessage("Seleccioná un control primero.")
-            else {
-                controls = canvasControls()
-                selectedControlId = null
-                bindSelectedControl(null)
-                showMessage("Control eliminado.")
-            }
-        }, weightedParams())
-        bottomRow.addView(actionButton("Guardar") { saveAndFinish() }, weightedParams())
-        root.addView(bottomRow)
-
-        listOf(labelInput, keyCodeInput, xInput, yInput, widthInput, heightInput).forEach { input ->
-            input.addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    if (!bindingFields) applyProperties()
-                }
-                override fun afterTextChanged(s: Editable?) = Unit
-            })
+            return
         }
 
-        mouseSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(
-                parent: android.widget.AdapterView<*>?,
-                view: android.view.View?,
-                position: Int,
-                id: Long
-            ) {
-                if (!bindingFields) applyProperties()
-            }
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        waitingForKey = false
+        captureKeyButton.text = "Asignar tecla"
+        waitingForMouse = true
+        captureMouseButton.text = "Cancelar captura del mouse"
+        mouseCaptureStatusText.text =
+            "Esperando clic del mouse sobre Mapper. No se capturan clics globales de otras aplicaciones."
+        if (InputDeviceStatus.connectedMouseNames().isEmpty()) {
+            DiagnosticsLog.record(this, "WARN", "Captura de mouse iniciada sin un mouse físico detectado.")
         }
-        bindSelectedControl(controls.firstOrNull())
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (waitingForKey && event.action == KeyEvent.ACTION_DOWN && event.keyCode != KeyEvent.KEYCODE_UNKNOWN) {
+        if (!waitingForKey) return super.dispatchKeyEvent(event)
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) {
+            return if (event.action == KeyEvent.ACTION_UP && waitingForKey) true
+            else super.dispatchKeyEvent(event)
+        }
+
+        val device = event.device
+        val isPhysicalKeyboard = device != null &&
+            !device.isVirtual &&
+            event.isFromSource(InputDevice.SOURCE_KEYBOARD)
+
+        if (!isPhysicalKeyboard || event.keyCode == KeyEvent.KEYCODE_UNKNOWN) {
+            return super.dispatchKeyEvent(event)
+        }
+
+        InputDeviceStatus.markKeyboardEvent()
+        val selected = canvas.selectedControl()
+        if (selected == null) {
             waitingForKey = false
-            bindingFields = true
-            keyCodeInput.setText(event.keyCode.toString())
-            captureKeyButton.text = "Capturar tecla física"
-            bindingFields = false
-            applyProperties()
-            showMessage("Tecla asignada: " + KeyEvent.keyCodeToString(event.keyCode))
+            captureKeyButton.text = "Asignar tecla"
+            showMessage("Seleccioná un botón antes de asignar una tecla.")
             return true
         }
-        return super.dispatchKeyEvent(event)
-    }
-
-    private fun addControl(control: MappingControl) {
-        canvas.addControl(control)
-        controls = canvasControls()
-        selectedControlId = control.id
-        bindSelectedControl(control)
-    }
-
-    private fun bindSelectedControl(control: MappingControl?) {
-        selectedControlId = control?.id
-        bindingFields = true
-        val selected = control
-        labelInput.setText(selected?.label.orEmpty())
-        keyCodeInput.setText(if (selected == null || selected.keyCode == 0) "" else selected.keyCode.toString())
-        xInput.setText(selected?.let { percentText(it.x) }.orEmpty())
-        yInput.setText(selected?.let { percentText(it.y) }.orEmpty())
-        widthInput.setText(selected?.let { percentText(it.width) }.orEmpty())
-        heightInput.setText(selected?.let { percentText(it.height) }.orEmpty())
-        val buttonIndex = selected?.let { mouseButtonValues.indexOf(it.mouseButton) } ?: 0
-        mouseSpinner.setSelection(buttonIndex.coerceAtLeast(0))
-        selectedInfo.text = selected?.let { coordinateSummary(it) } ?: "Ningún control seleccionado"
-        bindingFields = false
-    }
-
-    private fun applyProperties() {
-        val selected = canvas.selectedControl() ?: return
-        val label = labelInput.text.toString().trim().ifBlank {
-            if (selected.kind == ControlKind.JOYSTICK) "WASD" else "Botón"
+        if (selected.kind != ControlKind.BUTTON) {
+            showMessage("El joystick ya utiliza W, A, S y D.")
+            return true
         }
-        val keyCode = keyCodeInput.text.toString().toIntOrNull()?.coerceAtLeast(0) ?: 0
-        val x = parsePercent(xInput.text.toString()) ?: selected.x
-        val y = parsePercent(yInput.text.toString()) ?: selected.y
-        val width = (parsePercent(widthInput.text.toString()) ?: selected.width)
-            .coerceIn(0.04f, 1f)
-        val height = (parsePercent(heightInput.text.toString()) ?: selected.height)
-            .coerceIn(0.04f, 1f)
-        val mouseIndex = mouseSpinner.selectedItemPosition.coerceIn(mouseButtonValues.indices)
-        val updated = selected.copy(
-            label = label,
-            keyCode = keyCode,
-            mouseButton = mouseButtonValues[mouseIndex],
-            width = width,
-            height = height,
-            x = x.coerceIn(0f, 1f - width),
-            y = y.coerceIn(0f, 1f - height)
-        )
-        canvas.updateSelected(updated)
-        controls = canvasControls()
-        selectedInfo.text = coordinateSummary(updated)
-    }
-
-    private fun testControl(control: MappingControl) {
-        if (control.kind == ControlKind.JOYSTICK) {
-            showMessage("Joystick listo. Probalo en la aplicación elegida manteniendo WASD.")
-            return
+        if (controls.any { it.kind == ControlKind.JOYSTICK } && ProfileRules.isJoystickKey(event.keyCode)) {
+            waitingForKey = false
+            captureKeyButton.text = "Asignar tecla"
+            mouseCaptureStatusText.text = "W, A, S y D quedan reservadas para el joystick."
+            showMessage("No se puede asignar esa tecla a un botón mientras el joystick está activo.")
+            return true
         }
-        val service = AccessibilityTouchService.getInstance()
-        if (service == null) {
-            DiagnosticsLog.record(this, "WARN", "Prueba de control solicitada sin Accesibilidad activa.")
-            showMessage("Activá Mapper en Accesibilidad para probar un toque real.")
-            return
+        if (controls.any { it.id != selected.id && it.kind == ControlKind.BUTTON && it.keyCode == event.keyCode }) {
+            waitingForKey = false
+            captureKeyButton.text = "Asignar tecla"
+            showMessage("Esa tecla ya está asignada a otro botón.")
+            return true
         }
-        val sent = service.performMappedTap(control)
-        if (!sent) DiagnosticsLog.record(this, "WARN", "Android no aceptó el toque de prueba.")
-        showMessage(if (sent) "Toque de prueba enviado a la posición configurada." else "Android no aceptó el toque de prueba.")
+
+        waitingForKey = false
+        captureKeyButton.text = "Asignar tecla"
+        updateSelected(selected.copy(keyCode = event.keyCode))
+        mouseCaptureStatusText.text = "Tecla asignada: " + displayKey(event.keyCode)
+        showMessage("Asignada " + displayKey(event.keyCode) + ". Se guardó automáticamente.")
+        return true
     }
 
-    private fun saveAndFinish() {
-        applyProperties()
-        profile = profile.copy(
-            controls = canvasControls(),
-            joystickSensitivity = (sensitivitySeekBar.progress.coerceIn(10, 100) / 100f)
-        )
-        try {
-            ProfileStore.saveProfile(this, profile)
-            OverlayService.refreshIfRunning()
-            setResult(RESULT_OK)
-            finish()
-        } catch (exception: Exception) {
-            DiagnosticsLog.record(this, "ERROR", "No se pudo guardar el perfil desde el editor.", exception)
-            showMessage(exception.message ?: "No se pudo guardar el perfil.")
-        }
-    }
-
-    private fun canvasControls(): List<MappingControl> {
-        return controlsFromCanvas()
-    }
-
-    private fun controlsFromCanvas(): List<MappingControl> {
-        return controls.toList()
-    }
-
-    private fun editField(hintText: String, inputTypeValue: Int): EditText {
-        return EditText(this).apply {
-            hint = hintText
-            inputType = inputTypeValue
-            setSingleLine(true)
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.LTGRAY)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = getDrawable(android.R.drawable.edit_text)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(50)
-            ).apply { bottomMargin = dp(4) }
-        }
-    }
-
-    private fun textView(value: String, size: Float, color: Int, bold: Boolean = false): TextView {
-        return TextView(this).apply {
-            text = value
-            textSize = size
-            setTextColor(color)
-            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-        }
-    }
-
-    private fun actionButton(label: String, action: () -> Unit): Button {
-        return Button(this).apply {
-            text = label
-            isAllCaps = false
-            setOnClickListener { action() }
-        }
-    }
-
-    private fun horizontalRow(): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(6)
-                bottomMargin = dp(6)
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (waitingForMouse && event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            InputDeviceStatus.markMouseEvent()
+            if (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS) {
+                val button = event.actionButton
+                if (button != 0) {
+                    captureMouseButton(button)
+                    return true
+                }
             }
         }
+        return super.dispatchGenericMotionEvent(event)
     }
 
-    private fun weightedParams() = LinearLayout.LayoutParams(
-        0,
-        dp(48),
-        1f
-    ).apply {
-        marginStart = dp(3)
-        marginEnd = dp(3)
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (waitingForMouse &&
+            event.isFromSource(InputDevice.SOURCE_MOUSE) &&
+            event.actionMasked == MotionEvent.ACTION_DOWN
+        ) {
+            InputDeviceStatus.markMouseEvent()
+            val button = firstButtonInMask(event.buttonState)
+            if (button != 0) {
+                captureMouseButton(button)
+                return true
+            }
+        }
+        return super.dispatchTouchEvent(event)
     }
 
-    private fun parsePercent(value: String): Float? {
-        return value.trim().replace(',', '.').toFloatOrNull()
-            ?.takeIf { it.isFinite() && it in 0f..100f }
-            ?.div(100f)
+    private fun captureMouseButton(button: Int) {
+        val selected = canvas.selectedControl()
+        if (selected == null || selected.kind != ControlKind.BUTTON) {
+            waitingForMouse = false
+            captureMouseButton.text = "Capturar botón del mouse"
+            showMessage("Seleccioná un botón del editor para asignarle el mouse.")
+            return
+        }
+
+        waitingForMouse = false
+        captureMouseButton.text = "Capturar botón del mouse"
+        updateSelected(selected.copy(mouseButton = button))
+        val description = displayMouseButton(button)
+        mouseCaptureStatusText.text = "Mouse detectado y asignado: $description."
+        showMessage("Asignado $description. Se guardó automáticamente.")
     }
 
-    private fun percentText(value: Float): String = (value * 100f).toInt().toString()
+    private fun firstButtonInMask(buttonState: Int): Int {
+        val knownButtons = listOf(
+            MotionEvent.BUTTON_PRIMARY,
+            MotionEvent.BUTTON_SECONDARY,
+            MotionEvent.BUTTON_TERTIARY,
+            MotionEvent.BUTTON_BACK,
+            MotionEvent.BUTTON_FORWARD,
+            MotionEvent.BUTTON_STYLUS_PRIMARY,
+            MotionEvent.BUTTON_STYLUS_SECONDARY
+        )
+        val known = knownButtons.firstOrNull { (buttonState and it) == it }
+        if (known != null) return known
+        val unknownMask = buttonState and knownButtons.fold(0) { mask, value -> mask or value }.inv()
+        return if (unknownMask > 0) unknownMask and -unknownMask else 0
+    }
 
-    private fun coordinateSummary(control: MappingControl): String {
-        return control.label + " · X " + percentText(control.x) +
-            "% · Y " + percentText(control.y) + "%"
+    private fun displayMouseButton(button: Int): String {
+        return when (button) {
+            MotionEvent.BUTTON_PRIMARY -> "clic izquierdo"
+            MotionEvent.BUTTON_SECONDARY -> "clic derecho"
+            MotionEvent.BUTTON_TERTIARY -> "clic central"
+            MotionEvent.BUTTON_BACK -> "botón lateral atrás"
+            MotionEvent.BUTTON_FORWARD -> "botón lateral adelante"
+            MotionEvent.BUTTON_STYLUS_PRIMARY -> "botón auxiliar del lápiz"
+            MotionEvent.BUTTON_STYLUS_SECONDARY -> "segundo botón auxiliar del lápiz"
+            else -> "otro botón compatible (código $button)"
+        }
+    }
+
+    private fun updateSelected(updated: MappingControl) {
+        canvas.updateSelected(updated)
+        selectedControlId = updated.id
+        renderSelectedControl(updated)
+        scheduleAutoSave()
+    }
+
+    private fun renderSelectedControl(control: MappingControl?) {
+        if (!::selectedControlText.isInitialized) return
+        if (control == null) {
+            selectedControlText.text = "Seleccioná un control en la vista para ver sus asignaciones."
+            captureKeyButton.isEnabled = false
+            captureMouseButton.isEnabled = false
+            return
+        }
+
+        captureKeyButton.isEnabled = control.kind == ControlKind.BUTTON
+        captureMouseButton.isEnabled = control.kind == ControlKind.BUTTON
+        val keyLabel = if (control.keyCode == 0) "Sin tecla" else displayKey(control.keyCode)
+        val mouseLabel = if (control.mouseButton == 0) "Sin mouse" else displayMouseButton(control.mouseButton)
+        val kindLabel = if (control.kind == ControlKind.JOYSTICK) "Joystick WASD" else "Botón"
+        selectedControlText.text = "$kindLabel: ${control.label}\nTecla: $keyLabel · Mouse: $mouseLabel\nX: ${(control.x * 100).toInt()}% · Y: ${(control.y * 100).toInt()}%"
+    }
+
+    private fun resizeSelected(factor: Float) {
+        val selected = canvas.selectedControl()
+        if (selected == null) {
+            showMessage("Seleccioná un control primero.")
+            return
+        }
+        val newWidth = (selected.width * factor).coerceIn(0.04f, 0.80f)
+        val newHeight = (selected.height * factor).coerceIn(0.04f, 0.80f)
+        val resized = selected.copy(
+            width = newWidth,
+            height = newHeight,
+            x = selected.x.coerceIn(0f, 1f - newWidth),
+            y = selected.y.coerceIn(0f, 1f - newHeight)
+        )
+        updateSelected(resized)
+    }
+
+    private fun scheduleAutoSave() {
+        profile = profile.copy(
+            controls = controls,
+            joystickSensitivity = (sensitivitySeekBar.progress.coerceIn(10, 100) / 100f)
+        )
+        saveStatusText.text = "Guardando cambios…"
+        saveHandler.removeCallbacks(autoSaveRunnable)
+        saveHandler.postDelayed(autoSaveRunnable, AUTO_SAVE_DELAY_MS)
+    }
+
+    private fun persistProfile(): Boolean {
+        profile = profile.copy(
+            controls = controls,
+            joystickSensitivity = (sensitivitySeekBar.progress.coerceIn(10, 100) / 100f)
+        )
+        return try {
+            ProfileStore.saveProfile(this, profile)
+            saveStatusText.text = "Guardado automáticamente en este teléfono."
+            OverlayService.refreshIfRunning()
+            true
+        } catch (exception: Exception) {
+            DiagnosticsLog.record(this, "ERROR", "No se pudo guardar automáticamente el perfil.", exception)
+            saveStatusText.text = exception.message ?: "No se pudo guardar. Revisá el diagnóstico."
+            false
+        }
+    }
+
+    private fun finishEditor() {
+        cancelCaptureModes()
+        saveHandler.removeCallbacks(autoSaveRunnable)
+        if (persistProfile()) finish()
+        else showMessage("No se pudo guardar el perfil. Corregí las asignaciones indicadas antes de salir.")
+    }
+
+    private fun cancelCaptureModes() {
+        waitingForKey = false
+        waitingForMouse = false
+        if (::captureKeyButton.isInitialized) captureKeyButton.text = "Asignar tecla"
+        if (::captureMouseButton.isInitialized) captureMouseButton.text = "Capturar botón del mouse"
+    }
+
+    override fun onStop() {
+        cancelCaptureModes()
+        if (::sensitivitySeekBar.isInitialized && ::canvas.isInitialized) {
+            saveHandler.removeCallbacks(autoSaveRunnable)
+            persistProfile()
+        }
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        saveHandler.removeCallbacks(autoSaveRunnable)
+        super.onDestroy()
+    }
+
+    private fun updateSensitivityLabel(progress: Int) {
+        sensitivityValue.text = progress.coerceIn(10, 100).toString() + "%"
+    }
+
+    private fun displayKey(keyCode: Int): String {
+        return KeyEvent.keyCodeToString(keyCode)
+            .removePrefix("KEYCODE_")
+            .replace('_', ' ')
+    }
+
+    private fun hideKeyboard() {
+        val manager = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        manager.hideSoftInputFromWindow(window.decorView.windowToken, 0)
     }
 
     private fun showMessage(message: String) {
@@ -405,6 +458,7 @@ class MappingEditorActivity : Activity() {
         (value * resources.displayMetrics.density + 0.5f).toInt()
 
     companion object {
-        const val EXTRA_PROFILE_NAME = "com.example.mapper.extra.PROFILE_NAME"
+        const val EXTRA_PROFILE_ID = "com.example.mapper.extra.PROFILE_ID"
+        private const val AUTO_SAVE_DELAY_MS = 220L
     }
 }

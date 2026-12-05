@@ -113,8 +113,7 @@ class MappingEditorView(context: Context) : View(context) {
             backgroundPaint
         )
 
-        val inset = dp(10).toFloat()
-        val screen = RectF(inset, inset, width - inset, height - inset)
+        val screen = contentRect()
         canvas.drawRoundRect(screen, dp(14).toFloat(), dp(14).toFloat(), panelPaint)
 
         val columns = 8
@@ -223,17 +222,17 @@ class MappingEditorView(context: Context) : View(context) {
     }
 
     private fun controlRect(control: MappingControl, bounds: RectF): RectF {
+        val mapped = CoordinateMapper.toPreviewRect(control, bounds.width(), bounds.height())
         return RectF(
-            bounds.left + control.x * bounds.width(),
-            bounds.top + control.y * bounds.height(),
-            bounds.left + (control.x + control.width) * bounds.width(),
-            bounds.top + (control.y + control.height) * bounds.height()
+            bounds.left + mapped.left,
+            bounds.top + mapped.top,
+            bounds.left + mapped.right,
+            bounds.top + mapped.bottom
         )
     }
 
     private fun contentRect(): RectF {
-        val inset = dp(10).toFloat()
-        return RectF(inset, inset, width - inset, height - inset)
+        return RectF(0f, 0f, width.toFloat(), height.toFloat())
     }
 
     private fun dp(value: Int): Int =
