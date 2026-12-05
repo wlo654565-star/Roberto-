@@ -25,6 +25,13 @@
 - Añadido estado del mouse y registro local de errores/advertencias visible y copiable.
 - Mantenido Shizuku como opción informativa, sin convertirlo en requisito del modo básico.
 
-### Validación pendiente
+### Validación de compilación
 
-La ampliación debe pasar una nueva ejecución de GitHub Actions antes de considerar generado el APK correspondiente a esta revisión. No se declara probado físicamente el comportamiento en Moto G60S, Free Fire ni otros juegos.
+- GitHub Actions ejecución #13: SUCCESS.
+- Tarea ejecutada: gradle --no-daemon clean assembleDebug.
+- Build debug APK: SUCCESS.
+- Upload debug APK: SUCCESS.
+- Artefacto: MapperMotoG60S-debug (APK de depuración dentro del ZIP).
+- Tamaño del APK extraído: 14.309.737 bytes.
+- Integridad del ZIP: verificada sin errores.
+- No se declara probado físicamente el comportamiento en Moto G60S, Free Fire ni otros juegos; requiere instalación y prueba real en el dispositivo.
