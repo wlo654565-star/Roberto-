@@ -139,6 +139,78 @@ object ProfileStore {
         }
     }
 
+    fun duplicateProfile(
+        context: Context,
+        profileId: String,
+        requestedName: String
+    ): MapperProfile {
+        synchronized(lock) {
+            val profiles = readProfiles(context)
+            val source = profiles.firstOrNull { it.id == profileId }
+                ?: throw IllegalArgumentException("No se encontró el perfil que querés duplicar.")
+            val nameError = ProfileRules.validateProfileName(
+                profiles = profiles,
+                targetPackage = source.targetPackage,
+                requestedName = requestedName
+            )
+            require(nameError == null) { nameError ?: "El nombre de la copia no es válido." }
+
+            val duplicate = duplicateProfileModel(source, requestedName)
+            val validationError = ProfileRules.validate(duplicate)
+            require(validationError == null) {
+                validationError ?: "No se pudo validar el perfil duplicado."
+            }
+
+            persistProfiles(context, profiles + duplicate, duplicate.id)
+            setActiveProfile(context, duplicate.id)
+            return duplicate
+        }
+    }
+
+    fun renameProfile(
+        context: Context,
+        profileId: String,
+        requestedName: String
+    ): MapperProfile {
+        synchronized(lock) {
+            val profiles = readProfiles(context)
+            val source = profiles.firstOrNull { it.id == profileId }
+                ?: throw IllegalArgumentException("No se encontró el perfil que querés renombrar.")
+            val nameError = ProfileRules.validateProfileName(
+                profiles = profiles,
+                targetPackage = source.targetPackage,
+                requestedName = requestedName,
+                ignoredProfileId = source.id
+            )
+            require(nameError == null) { nameError ?: "El nombre del perfil no es válido." }
+
+            val renamed = source.copy(name = requestedName.trim())
+            val validationError = ProfileRules.validate(renamed)
+            require(validationError == null) {
+                validationError ?: "No se pudo validar el nombre del perfil."
+            }
+
+            persistProfiles(
+                context,
+                profiles.map { if (it.id == renamed.id) renamed else it },
+                renamed.id
+            )
+            setActiveProfile(context, renamed.id)
+            return renamed
+        }
+    }
+
+    internal fun duplicateProfileModel(source: MapperProfile, requestedName: String): MapperProfile {
+        val cleanName = requestedName.trim()
+        return source.copy(
+            name = cleanName,
+            controls = source.controls.map { control ->
+                control.copy(id = UUID.randomUUID().toString())
+            },
+            id = UUID.randomUUID().toString()
+        )
+    }
+
     fun updateControl(context: Context, profileId: String, control: MappingControl) {
         val profile = getProfiles(context).firstOrNull { it.id == profileId } ?: return
         val updated = profile.copy(

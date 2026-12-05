@@ -55,6 +55,28 @@ object ProfileRules {
         return null
     }
 
+    fun validateProfileName(
+        profiles: List<MapperProfile>,
+        targetPackage: String?,
+        requestedName: String,
+        ignoredProfileId: String? = null
+    ): String? {
+        val cleanName = requestedName.trim()
+        if (cleanName.isBlank()) return "El perfil necesita un nombre."
+        if (cleanName.length > 60) return "El nombre del perfil no puede superar 60 caracteres."
+
+        val alreadyExists = profiles.any { profile ->
+            profile.id != ignoredProfileId &&
+                profile.targetPackage == targetPackage &&
+                profile.name.equals(cleanName, ignoreCase = true)
+        }
+        return if (alreadyExists) {
+            "Ya existe un perfil con ese nombre para esta aplicación."
+        } else {
+            null
+        }
+    }
+
     fun isValidControl(control: MappingControl): Boolean {
         return control.id.isNotBlank() &&
             control.label.isNotBlank() &&

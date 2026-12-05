@@ -2,7 +2,9 @@ package com.example.mapper
 
 import android.view.KeyEvent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileRulesTest {
@@ -93,6 +95,102 @@ class ProfileRulesTest {
 
         assertNull(ProfileRules.validate(first))
         assertNull(ProfileRules.validate(second))
+    }
+
+    @Test
+    fun duplicateProfileKeepsConfigurationButCreatesNewIdentifiers() {
+        val source = MapperProfile(
+            name = "Perfil original",
+            targetPackage = "com.example.game",
+            joystickSensitivity = 0.64f,
+            id = "profile-original",
+            controls = listOf(
+                MappingControl(
+                    id = "button-original",
+                    label = "Botón A",
+                    kind = ControlKind.BUTTON,
+                    x = 0.30f,
+                    y = 0.40f,
+                    width = 0.16f,
+                    height = 0.12f,
+                    keyCode = KeyEvent.KEYCODE_SPACE
+                ),
+                MappingControl(
+                    id = "joystick-original",
+                    label = "WASD",
+                    kind = ControlKind.JOYSTICK,
+                    x = 0.08f,
+                    y = 0.62f,
+                    width = 0.25f,
+                    height = 0.25f
+                )
+            )
+        )
+
+        val duplicate = ProfileStore.duplicateProfileModel(source, "Perfil copia")
+
+        assertNotEquals(source.id, duplicate.id)
+        assertEquals("Perfil copia", duplicate.name)
+        assertEquals(source.targetPackage, duplicate.targetPackage)
+        assertEquals(source.joystickSensitivity, duplicate.joystickSensitivity, 0.0001f)
+        assertEquals(source.controls.size, duplicate.controls.size)
+        assertTrue(source.controls.zip(duplicate.controls).all { (original, copy) ->
+            original.id != copy.id &&
+                original.label == copy.label &&
+                original.kind == copy.kind &&
+                original.x == copy.x &&
+                original.y == copy.y &&
+                original.width == copy.width &&
+                original.height == copy.height &&
+                original.keyCode == copy.keyCode &&
+                original.mouseButton == copy.mouseButton
+        })
+    }
+
+    @Test
+    fun profileNameMustBeUniqueWithinTheSameApplication() {
+        val original = MapperProfile(
+            name = "Diseño principal",
+            targetPackage = "com.example.game",
+            id = "original"
+        )
+        val profiles = listOf(original)
+
+        assertEquals(
+            "Ya existe un perfil con ese nombre para esta aplicación.",
+            ProfileRules.validateProfileName(
+                profiles,
+                "com.example.game",
+                " diseño PRINCIPAL "
+            )
+        )
+        assertNull(
+            ProfileRules.validateProfileName(
+                profiles,
+                "com.example.other",
+                "Diseño principal"
+            )
+        )
+        assertNull(
+            ProfileRules.validateProfileName(
+                profiles,
+                "com.example.game",
+                "Diseño principal",
+                ignoredProfileId = "original"
+            )
+        )
+    }
+
+    @Test
+    fun profileNameRejectsBlankAndOverlongValues() {
+        assertEquals(
+            "El perfil necesita un nombre.",
+            ProfileRules.validateProfileName(emptyList(), "com.example.game", "   ")
+        )
+        assertEquals(
+            "El nombre del perfil no puede superar 60 caracteres.",
+            ProfileRules.validateProfileName(emptyList(), "com.example.game", "x".repeat(61))
+        )
     }
 
     @Test

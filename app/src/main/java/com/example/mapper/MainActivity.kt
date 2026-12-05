@@ -94,6 +94,8 @@ class MainActivity : Activity() {
         errorLogText = findViewById(R.id.errorLogText)
 
         findViewById<Button>(R.id.createProfileButton).setOnClickListener { showCreateProfileDialog() }
+        findViewById<Button>(R.id.duplicateProfileButton).setOnClickListener { showDuplicateProfileDialog() }
+        findViewById<Button>(R.id.renameProfileButton).setOnClickListener { showRenameProfileDialog() }
         findViewById<Button>(R.id.openEditorButton).setOnClickListener { openEditor() }
         findViewById<Button>(R.id.restoreProfileButton).setOnClickListener { confirmRestoreProfile() }
         findViewById<Button>(R.id.deleteProfileButton).setOnClickListener { confirmDeleteProfile() }
@@ -236,6 +238,9 @@ class MainActivity : Activity() {
         }
         updatingSpinners = false
 
+        findViewById<Button>(R.id.duplicateProfileButton).isEnabled = currentProfile != null
+        findViewById<Button>(R.id.renameProfileButton).isEnabled = currentProfile != null
+
         val app = installedApps.firstOrNull { it.packageName == selectedPackage }
         appSubtitle.text = when {
             app == null -> "Elegí primero una aplicación instalada."
@@ -287,6 +292,89 @@ class MainActivity : Activity() {
                 } catch (exception: Exception) {
                     DiagnosticsLog.record(this, "ERROR", "No se pudo crear el perfil.", exception)
                     showMessage(exception.message ?: "No se pudo crear el perfil.")
+                }
+            }
+            .show()
+            .window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+    }
+
+    private fun showDuplicateProfileDialog() {
+        val source = currentProfile
+        if (source == null) {
+            showMessage("Seleccioná un perfil primero.")
+            return
+        }
+
+        val nameInput = EditText(this).apply {
+            hint = "Nombre de la copia"
+            setSingleLine(true)
+            setText(source.name + " copia")
+            setSelection(text.length)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Duplicar perfil")
+            .setMessage(
+                "Se copiarán los controles, posiciones, asignaciones y sensibilidad. " +
+                    "La copia quedará vinculada a la misma aplicación, con identificadores independientes."
+            )
+            .setView(nameInput)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Duplicar") { _, _ ->
+                try {
+                    val duplicate = ProfileStore.duplicateProfile(
+                        this,
+                        source.id,
+                        nameInput.text.toString()
+                    )
+                    currentProfile = duplicate
+                    refreshProfiles(duplicate.id)
+                    OverlayService.refreshIfRunning()
+                    showMessage("Perfil duplicado. La copia ya está guardada en Mapper.")
+                } catch (exception: Exception) {
+                    DiagnosticsLog.record(this, "ERROR", "No se pudo duplicar el perfil.", exception)
+                    showMessage(exception.message ?: "No se pudo duplicar el perfil.")
+                }
+            }
+            .show()
+            .window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+    }
+
+    private fun showRenameProfileDialog() {
+        val source = currentProfile
+        if (source == null) {
+            showMessage("Seleccioná un perfil primero.")
+            return
+        }
+
+        val nameInput = EditText(this).apply {
+            hint = "Nombre del perfil"
+            setSingleLine(true)
+            setText(source.name)
+            setSelection(text.length)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Renombrar perfil")
+            .setMessage("Se conservarán el identificador, la aplicación y todos los controles guardados.")
+            .setView(nameInput)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Guardar nombre") { _, _ ->
+                try {
+                    val renamed = ProfileStore.renameProfile(
+                        this,
+                        source.id,
+                        nameInput.text.toString()
+                    )
+                    currentProfile = renamed
+                    refreshProfiles(renamed.id)
+                    OverlayService.refreshIfRunning()
+                    showMessage("Nombre actualizado. Los controles no cambiaron.")
+                } catch (exception: Exception) {
+                    DiagnosticsLog.record(this, "ERROR", "No se pudo renombrar el perfil.", exception)
+                    showMessage(exception.message ?: "No se pudo renombrar el perfil.")
                 }
             }
             .show()
