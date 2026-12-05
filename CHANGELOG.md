@@ -27,11 +27,13 @@
 
 ### Validación de compilación
 
-- GitHub Actions ejecución #13: SUCCESS (compilación Kotlin y empaquetado).\n- GitHub Actions ejecución #14: SUCCESS tras limitar los eventos de detección de foreground a TYPE_WINDOW_STATE_CHANGED para evitar reacciones a las ventanas flotantes de Mapper.
+- GitHub Actions ejecución #13: SUCCESS (compilación Kotlin y empaquetado).
+- GitHub Actions ejecución #14: SUCCESS tras limitar los eventos de detección de foreground a TYPE_WINDOW_STATE_CHANGED para evitar reacciones a las ventanas flotantes de Mapper.
 - Tarea ejecutada: gradle --no-daemon clean assembleDebug.
 - Build debug APK: SUCCESS.
 - Upload debug APK: SUCCESS.
 - Artefacto final: MapperMotoG60S-debug (ID 15955305229; APK de depuración dentro del ZIP).
 - Tamaño del APK extraído: 14.309.737 bytes.
-- Integridad del ZIP: verificada sin errores.\n- SHA-256 del APK extraído: ae373bb5f004e464f00353e805129a0f088f865a93c9e3e2a6b97ac45a99bc9c.
+- Integridad del ZIP: verificada sin errores.
+- SHA-256 del APK extraído: ae373bb5f004e464f00353e805129a0f088f865a93c9e3e2a6b97ac45a99bc9c.
 - No se declara probado físicamente el comportamiento en Moto G60S, Free Fire ni otros juegos; requiere instalación y prueba real en el dispositivo.
