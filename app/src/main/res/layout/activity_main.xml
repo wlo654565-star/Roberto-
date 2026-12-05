@@ -239,7 +239,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/shizukuRequestButton"
-                    style="?attr/materialButtonTextStyle"
+                   
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Comprobar Shizuku (opcional)" />
@@ -297,7 +297,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/copyLogButton"
-                        style="?attr/materialButtonTextStyle"
+                       
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
@@ -305,7 +305,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/clearLogButton"
-                        style="?attr/materialButtonTextStyle"
+                       
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"

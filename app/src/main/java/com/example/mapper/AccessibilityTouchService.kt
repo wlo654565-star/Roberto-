@@ -51,14 +51,12 @@ class AccessibilityTouchService : AccessibilityService() {
         }
 
         val packageName = event.packageName?.toString()?.takeIf { it.isNotBlank() } ?: return
-        if (packageName == this.packageName) return
-
         val previousPackage = foregroundPackage
         foregroundPackage = packageName
         if (previousPackage != packageName) {
             stopJoystick()
+            OverlayService.onForegroundPackageChanged(packageName)
         }
-        OverlayService.onForegroundPackageChanged(packageName)
     }
 
     override fun onInterrupt() {
