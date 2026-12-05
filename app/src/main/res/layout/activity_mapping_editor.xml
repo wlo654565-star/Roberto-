@@ -43,7 +43,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Agregá un botón o joystick. Tocá el control en la vista y movelo con el dedo."
+            android:text="Agregá un botón o joystick. Tocá el control en la vista y movelo con el dedo. La vista conserva la proporción de la pantalla en vertical y horizontal; las barras del sistema pueden cubrir los bordes según la aplicación."
             android:textAppearance="?attr/textAppearanceBodySmall"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
