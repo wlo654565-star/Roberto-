@@ -8,6 +8,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.SeekBar
@@ -68,6 +69,7 @@ class MappingEditorActivity : Activity() {
             profile.name + " · " + (profile.targetPackage ?: "Sin aplicación vinculada")
 
         canvas = findViewById(R.id.mappingCanvas)
+        updatePreviewAspectRatio()
         selectedControlText = findViewById(R.id.selectedControlText)
         captureKeyButton = findViewById(R.id.assignKeyButton)
         captureMouseButton = findViewById(R.id.captureMouseButton)
@@ -171,6 +173,37 @@ class MappingEditorActivity : Activity() {
 
         renderSelectedControl(controls.firstOrNull())
         saveStatusText.text = "Los cambios se guardan automáticamente en Mapper."
+    }
+
+    private fun updatePreviewAspectRatio() {
+        canvas.post {
+            try {
+                val bounds = (getSystemService(WINDOW_SERVICE) as WindowManager)
+                    .currentWindowMetrics
+                    .bounds
+                if (canvas.width <= 0 || bounds.width() <= 0 || bounds.height() <= 0) {
+                    return@post
+                }
+
+                val previewHeight = CoordinateMapper.previewHeightForScreen(
+                    previewWidth = canvas.width,
+                    screenWidth = bounds.width(),
+                    screenHeight = bounds.height()
+                )
+                if (canvas.layoutParams.height != previewHeight) {
+                    canvas.layoutParams = canvas.layoutParams.apply {
+                        height = previewHeight
+                    }
+                }
+            } catch (exception: Exception) {
+                DiagnosticsLog.record(
+                    this,
+                    "WARN",
+                    "No se pudo ajustar la proporción de la vista previa.",
+                    exception
+                )
+            }
+        }
     }
 
     private fun toggleKeyCapture() {
