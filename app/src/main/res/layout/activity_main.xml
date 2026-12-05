@@ -114,6 +114,17 @@
                     android:layout_marginTop="8dp"
                     android:backgroundTint="?attr/colorOutline" />
 
+                <TextView
+                    android:id="@+id/profileSummaryText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="?attr/colorSurfaceContainer"
+                    android:padding="12dp"
+                    android:text="Todavía no hay un perfil seleccionado para esta aplicación."
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/createProfileButton"
                     android:layout_width="match_parent"

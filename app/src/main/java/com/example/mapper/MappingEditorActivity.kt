@@ -26,6 +26,8 @@ class MappingEditorActivity : Activity() {
     private lateinit var sensitivitySeekBar: SeekBar
     private lateinit var sensitivityValue: TextView
     private lateinit var saveStatusText: TextView
+    private lateinit var profileSummaryText: TextView
+    private var targetApplicationLabel: String = "Aplicación no disponible"
 
     private val saveHandler = Handler(Looper.getMainLooper())
     private var controls: List<MappingControl> = emptyList()
@@ -65,11 +67,21 @@ class MappingEditorActivity : Activity() {
         controls = profile.controls.toList()
         setContentView(R.layout.activity_mapping_editor)
 
-        findViewById<TextView>(R.id.editorProfileSubtitle).text =
-            profile.name + " · " + (profile.targetPackage ?: "Sin aplicación vinculada")
+        findViewById<TextView>(R.id.editorProfileSubtitle).text = profile.name
+        targetApplicationLabel = profile.targetPackage?.let { targetPackage ->
+            InstalledApps.loadLaunchable(this)
+                .firstOrNull { it.packageName == targetPackage }
+                ?.label ?: targetPackage
+        } ?: "Sin aplicación vinculada"
 
         canvas = findViewById(R.id.mappingCanvas)
+        canvas.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) {
+                updatePreviewAspectRatio()
+            }
+        }
         updatePreviewAspectRatio()
+        profileSummaryText = findViewById(R.id.editorProfileSummary)
         selectedControlText = findViewById(R.id.selectedControlText)
         captureKeyButton = findViewById(R.id.assignKeyButton)
         captureMouseButton = findViewById(R.id.captureMouseButton)
@@ -85,6 +97,7 @@ class MappingEditorActivity : Activity() {
         canvas.onControlsChanged = { changed ->
             controls = changed.toList()
             renderSelectedControl(canvas.selectedControl())
+            updateProfileSummary()
             scheduleAutoSave()
         }
         canvas.onPreviewTest = {
@@ -96,6 +109,7 @@ class MappingEditorActivity : Activity() {
         canvas.setControls(controls)
         sensitivitySeekBar.progress = (profile.joystickSensitivity * 100f).toInt().coerceIn(10, 100)
         updateSensitivityLabel(sensitivitySeekBar.progress)
+        updateProfileSummary()
 
         findViewById<Button>(R.id.addButtonControlButton).setOnClickListener {
             val index = controls.count { it.kind == ControlKind.BUTTON } + 1
@@ -163,6 +177,7 @@ class MappingEditorActivity : Activity() {
                 if (!bindingSensitivity && fromUser) {
                     profile = profile.copy(joystickSensitivity = progress.coerceIn(10, 100) / 100f)
                     updateSensitivityLabel(progress)
+                    updateProfileSummary()
                     scheduleAutoSave()
                 }
             }
@@ -485,6 +500,18 @@ class MappingEditorActivity : Activity() {
     override fun onDestroy() {
         saveHandler.removeCallbacks(autoSaveRunnable)
         super.onDestroy()
+    }
+
+    private fun updateProfileSummary() {
+        if (!::profileSummaryText.isInitialized) return
+        val buttonCount = controls.count { it.kind == ControlKind.BUTTON }
+        val joystickCount = controls.count { it.kind == ControlKind.JOYSTICK }
+        val sensitivity = (profile.joystickSensitivity * 100f).toInt()
+        val packageName = profile.targetPackage ?: "Sin paquete vinculado"
+        profileSummaryText.text =
+            "Aplicación: $targetApplicationLabel\n" +
+                "Paquete: $packageName\n" +
+                "Controles: ${controls.size} · Botones: $buttonCount · Joystick: $joystickCount · WASD: $sensitivity%"
     }
 
     private fun updateSensitivityLabel(progress: Int) {

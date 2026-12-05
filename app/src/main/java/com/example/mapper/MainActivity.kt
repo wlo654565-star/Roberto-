@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var targetAppSpinner: Spinner
     private lateinit var profileSpinner: Spinner
     private lateinit var appSubtitle: TextView
+    private lateinit var profileSummaryText: TextView
     private lateinit var statusText: TextView
     private lateinit var inputStatusText: TextView
     private lateinit var errorLogText: TextView
@@ -89,6 +90,7 @@ class MainActivity : Activity() {
         targetAppSpinner = findViewById(R.id.targetAppSpinner)
         profileSpinner = findViewById(R.id.profileSpinner)
         appSubtitle = findViewById(R.id.appSubtitle)
+        profileSummaryText = findViewById(R.id.profileSummaryText)
         statusText = findViewById(R.id.statusText)
         inputStatusText = findViewById(R.id.inputStatusText)
         errorLogText = findViewById(R.id.errorLogText)
@@ -247,6 +249,13 @@ class MainActivity : Activity() {
             currentProfile != null -> app.label + " · " + app.packageName
             else -> app.label + " · Creá un perfil para empezar."
         }
+        profileSummaryText.text = currentProfile?.let { profile ->
+            val buttons = profile.controls.count { it.kind == ControlKind.BUTTON }
+            val joysticks = profile.controls.count { it.kind == ControlKind.JOYSTICK }
+            "Perfil: ${profile.name}\n" +
+                "Controles guardados: ${profile.controls.size} · Botones: $buttons · Joystick: $joysticks\n" +
+                "Sensibilidad WASD: ${(profile.joystickSensitivity * 100f).toInt()}%"
+        } ?: "Todavía no hay un perfil seleccionado para esta aplicación."
 
         updateStatus()
     }
