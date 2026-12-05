@@ -204,7 +204,7 @@ class OverlayService : Service() {
     private fun restoreOverlay() {
         if (overlayView != null || !Settings.canDrawOverlays(this)) return
         mainHandler.postDelayed(
-            { if (overlayView == null && !isDestroyed) showOrRefreshOverlay() },
+            { if (overlayView == null && activeService === this) showOrRefreshOverlay() },
             120L
         )
     }
