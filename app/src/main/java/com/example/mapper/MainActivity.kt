@@ -181,8 +181,9 @@ class MainActivity : Activity() {
         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
 
-    private fun startOverlay() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+    private fun startOverlay(allowWithoutNotificationPermission: Boolean = false) {
+        if (!allowWithoutNotificationPermission &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             requestPermissions(
@@ -257,7 +258,8 @@ class MainActivity : Activity() {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
                 startOverlay()
             } else {
-                showMessage("Sin permiso de notificaciones el aviso del servicio puede quedar limitado.")
+                showMessage("Sin permiso de notificaciones el aviso puede quedar limitado. Se iniciarán los controles igualmente.")
+                startOverlay(allowWithoutNotificationPermission = true)
             }
         }
     }
