@@ -21,13 +21,20 @@ import android.widget.Toast
 
 class OverlayService : Service() {
 
+    private data class OverlayEntry(
+        val view: OverlayView,
+        val params: WindowManager.LayoutParams,
+        var control: MappingControl
+    )
+
     private lateinit var windowManager: WindowManager
-    private var overlayView: OverlayView? = null
-    private var layoutParams: WindowManager.LayoutParams? = null
+    private val entries = LinkedHashMap<String, OverlayEntry>()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var savedX = 0
-    private var savedY = 0
-    private var hasSavedPosition = false
+
+    private var foregroundPackage: String? = null
+    private var activeProfile: MapperProfile? = null
+    private var startedByUser = false
+    private var hiddenForGesture = false
 
     override fun onCreate() {
         super.onCreate()
@@ -47,9 +54,11 @@ class OverlayService : Service() {
             return START_NOT_STICKY
         }
 
+        startedByUser = true
         createNotificationChannel()
         startAsForegroundService()
-        showOrRefreshOverlay()
+        foregroundPackage = AccessibilityTouchService.foregroundPackage
+        refreshForCurrentPackage()
         return START_STICKY
     }
 
@@ -72,7 +81,7 @@ class OverlayService : Service() {
         val notification = builder
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText("Controles flotantes activos")
+            .setContentText("Mapper activo; controles solo en la aplicación seleccionada")
             .setOngoing(true)
             .addAction(
                 Notification.Action.Builder(
@@ -80,7 +89,7 @@ class OverlayService : Service() {
                         this,
                         android.R.drawable.ic_menu_close_clear_cancel
                     ),
-                    "Detener",
+                    "Desactivar",
                     pendingStop
                 ).build()
             )
@@ -102,122 +111,163 @@ class OverlayService : Service() {
             val manager = getSystemService(NotificationManager::class.java)
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Controles flotantes",
+                "Mapper - controles flotantes",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Mantiene visibles los controles flotantes mientras se usan."
+                description = "Indica cuándo está activo el servicio de controles de Mapper."
             }
             manager.createNotificationChannel(channel)
         }
     }
 
-    private fun showOrRefreshOverlay() {
-        if (overlayView != null) {
-            removeOverlay()
+    private fun handleForegroundPackageChanged(packageName: String) {
+        foregroundPackage = packageName
+        if (!startedByUser || hiddenForGesture) return
+        refreshForCurrentPackage()
+    }
+
+    private fun refreshForCurrentPackage() {
+        if (!startedByUser || hiddenForGesture) return
+        if (!Settings.canDrawOverlays(this)) {
+            removeAllOverlays()
+            return
         }
 
-        val mappings = ProfileStore.getActiveProfile(this)?.mappings.orEmpty()
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = if (hasSavedPosition) savedX else dp(12)
-            y = if (hasSavedPosition) savedY else dp(130)
+        val packageName = foregroundPackage ?: AccessibilityTouchService.foregroundPackage
+        val profile = ProfileStore.getProfileForPackage(this, packageName)
+        if (profile == null) {
+            activeProfile = null
+            removeAllOverlays()
+            return
         }
 
-        val view = OverlayView(
-            this,
-            mappings,
-            onClose = { stopSelf() },
-            onTap = { index -> sendOverlayMapping(index) },
-            onDrag = { deltaX, deltaY -> moveOverlay(deltaX, deltaY) }
-        )
+        activeProfile = profile
+        ProfileStore.setActiveProfile(this, profile.name)
+        showProfile(profile)
+    }
 
-        try {
-            windowManager.addView(view, params)
-            overlayView = view
-            layoutParams = params
-        } catch (exception: Exception) {
-            Log.e(TAG, "No se pudo mostrar la superposición.", exception)
-            Toast.makeText(this, "Android no permitió mostrar los controles.", Toast.LENGTH_LONG).show()
-            stopSelf()
+    private fun showProfile(profile: MapperProfile) {
+        removeAllOverlays()
+        if (profile.targetPackage.isNullOrBlank() || profile.controls.isEmpty()) return
+
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val screenWidth = bounds.width().coerceAtLeast(1)
+        val screenHeight = bounds.height().coerceAtLeast(1)
+
+        profile.controls.forEach { control ->
+            val width = (screenWidth * control.width).toInt().coerceAtLeast(dp(34))
+            val height = (screenHeight * control.height).toInt().coerceAtLeast(dp(34))
+            val params = WindowManager.LayoutParams(
+                width,
+                height,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = (control.x * screenWidth).toInt().coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+                y = (control.y * screenHeight).toInt().coerceIn(0, (screenHeight - height).coerceAtLeast(0))
+            }
+
+            val view = OverlayView(
+                this,
+                control,
+                onActivate = { activateControl(control.id) },
+                onMove = { dx, dy -> moveControl(control.id, dx, dy) }
+            )
+
+            try {
+                windowManager.addView(view, params)
+                entries[control.id] = OverlayEntry(view, params, control)
+            } catch (exception: Exception) {
+                DiagnosticsLog.record(this, "ERROR", "No se pudo mostrar el control " + control.label, exception)
+                Log.e(TAG, "No se pudo mostrar el control " + control.label, exception)
+            }
         }
     }
 
-    private fun sendOverlayMapping(index: Int) {
-        val mapping = ProfileStore.getActiveProfile(this)?.mappings?.getOrNull(index)
-        if (mapping == null) {
-            Toast.makeText(this, "Agregá y guardá una asignación primero.", Toast.LENGTH_SHORT).show()
-            return
-        }
+    private fun activateControl(controlId: String) {
+        val profile = activeProfile ?: return
+        val control = profile.controls.firstOrNull { it.id == controlId } ?: return
+        if (control.kind == ControlKind.JOYSTICK) return
 
         val service = AccessibilityTouchService.getInstance()
         if (service == null) {
-            Toast.makeText(this, "Activá el servicio de Accesibilidad de Mapper.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Accesibilidad no está activa. No se puede enviar el toque.", Toast.LENGTH_LONG).show()
             return
         }
 
-        if (!service.performMappedTap(mapping)) {
-            Toast.makeText(this, "No se pudo enviar el toque.", Toast.LENGTH_SHORT).show()
+        if (!service.performMappedTap(control)) {
+            Toast.makeText(this, "Android no aceptó el toque. Revisá Accesibilidad.", Toast.LENGTH_SHORT).show()
         }
     }
 
-    private fun moveOverlay(deltaX: Int, deltaY: Int) {
-        val view = overlayView ?: return
-        val params = layoutParams ?: return
-        params.x = (params.x + deltaX).coerceAtLeast(0)
-        params.y = (params.y + deltaY).coerceAtLeast(0)
-        savedX = params.x
-        savedY = params.y
-        hasSavedPosition = true
+    private fun moveControl(controlId: String, deltaX: Int, deltaY: Int) {
+        val profile = activeProfile ?: return
+        val entry = entries[controlId] ?: return
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val screenWidth = bounds.width().coerceAtLeast(1)
+        val screenHeight = bounds.height().coerceAtLeast(1)
+
+        entry.params.x = (entry.params.x + deltaX)
+            .coerceIn(0, (screenWidth - entry.params.width).coerceAtLeast(0))
+        entry.params.y = (entry.params.y + deltaY)
+            .coerceIn(0, (screenHeight - entry.params.height).coerceAtLeast(0))
+
         try {
-            windowManager.updateViewLayout(view, params)
+            windowManager.updateViewLayout(entry.view, entry.params)
+            val movedControl = entry.control.copy(
+                x = (entry.params.x.toFloat() / screenWidth).coerceIn(0f, 1f - entry.control.width),
+                y = (entry.params.y.toFloat() / screenHeight).coerceIn(0f, 1f - entry.control.height)
+            )
+            entry.control = movedControl
+            val updatedProfile = profile.copy(
+                controls = profile.controls.map {
+                    if (it.id == controlId) movedControl else it
+                }
+            )
+            activeProfile = updatedProfile
+            ProfileStore.saveProfile(this, updatedProfile)
         } catch (exception: Exception) {
-            Log.w(TAG, "No se pudo mover la superposición.", exception)
+            DiagnosticsLog.record(this, "WARN", "No se pudo mover un control flotante.", exception)
+            Log.w(TAG, "No se pudo mover el control flotante.", exception)
         }
     }
 
-    private fun removeOverlay() {
-        val view = overlayView ?: return
-        val params = layoutParams
-        if (params != null) {
-            savedX = params.x
-            savedY = params.y
-            hasSavedPosition = true
+    private fun removeAllOverlays() {
+        entries.values.forEach { entry ->
+            try {
+                windowManager.removeView(entry.view)
+            } catch (exception: Exception) {
+                Log.w(TAG, "El control flotante ya no estaba adjunto.", exception)
+            }
         }
-        try {
-            windowManager.removeView(view)
-        } catch (exception: Exception) {
-            Log.w(TAG, "La superposición ya no estaba agregada.", exception)
-        } finally {
-            overlayView = null
-            layoutParams = null
-        }
+        entries.clear()
     }
 
-    private fun restoreOverlay() {
-        if (overlayView != null || !Settings.canDrawOverlays(this)) return
+    private fun hideForGestureInternal() {
+        hiddenForGesture = true
+        removeAllOverlays()
+    }
+
+    private fun restoreAfterGestureInternal() {
+        hiddenForGesture = false
         mainHandler.postDelayed(
-            { if (overlayView == null && activeService === this) showOrRefreshOverlay() },
-            120L
+            { if (activeService === this && startedByUser) refreshForCurrentPackage() },
+            130L
         )
     }
 
-    private fun dp(value: Int): Int {
-        return (value * resources.displayMetrics.density + 0.5f).toInt()
-    }
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
 
     override fun onDestroy() {
-        removeOverlay()
-        if (activeService === this) {
-            activeService = null
-        }
+        startedByUser = false
+        removeAllOverlays()
+        activeProfile = null
+        if (activeService === this) activeService = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
@@ -234,6 +284,8 @@ class OverlayService : Service() {
         @Volatile
         private var activeService: OverlayService? = null
 
+        fun isRunning(): Boolean = activeService?.startedByUser == true
+
         fun start(context: Context) {
             val intent = Intent(context, OverlayService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -244,17 +296,30 @@ class OverlayService : Service() {
         }
 
         fun stop(context: Context) {
-            context.startService(
-                Intent(context, OverlayService::class.java).setAction(ACTION_STOP)
-            )
+            context.stopService(Intent(context, OverlayService::class.java))
+        }
+
+        fun onForegroundPackageChanged(packageName: String) {
+            activeService?.handleForegroundPackageChanged(packageName)
+        }
+
+        fun refreshIfRunning() {
+            activeService?.refreshForCurrentPackage()
         }
 
         fun hideForGesture() {
-            activeService?.removeOverlay()
+            activeService?.hideForGestureInternal()
         }
 
         fun restoreAfterGesture() {
-            activeService?.restoreOverlay()
+            activeService?.restoreAfterGestureInternal()
+        }
+
+        fun stopForAccessibility(context: Context) {
+            activeService?.let {
+                it.startedByUser = false
+                it.stopSelf()
+            } ?: context.stopService(Intent(context, OverlayService::class.java))
         }
     }
 }

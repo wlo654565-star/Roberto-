@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Mapper Moto G60S</string>
-    <string name="accessibility_service_label">Mapper: entrada de teclado</string>
-    <string name="accessibility_service_description">Recibe las teclas que Android permite filtrar y puede enviar toques en las coordenadas configuradas. No recopila el contenido de otras aplicaciones.</string>
+    <string name="accessibility_service_label">Mapper: teclado y controles</string>
+    <string name="accessibility_service_description">Detecta cambios de aplicación y recibe teclas físicas que Android permita filtrar. Envía solamente los gestos configurados por el usuario. No recopila textos ni contenido de otras aplicaciones.</string>
 </resources>

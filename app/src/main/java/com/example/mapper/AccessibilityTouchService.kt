@@ -15,8 +15,19 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import kotlin.math.hypot
 
 class AccessibilityTouchService : AccessibilityService() {
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val consumedKeyCodes = mutableSetOf<Int>()
+    private val pressedJoystickKeys = mutableSetOf<Int>()
+
+    private var activeJoystickControl: MappingControl? = null
+    private var activeJoystickProfile: MapperProfile? = null
+    private var joystickStroke: GestureDescription.StrokeDescription? = null
+    private var joystickCurrentPoint: Pair<Float, Float>? = null
+    private var joystickDispatchInFlight = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -25,41 +36,85 @@ class AccessibilityTouchService : AccessibilityService() {
             serviceInfo = serviceInfo.apply {
                 flags = flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
             }
+            Log.i(TAG, "Servicio de Accesibilidad conectado.")
         } catch (exception: Exception) {
             Log.e(TAG, "No se pudieron activar los eventos de teclado.", exception)
         }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // No se inspecciona ni se guarda el contenido de otras aplicaciones.
+        if (event == null) return
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            event.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        ) {
+            return
+        }
+
+        val packageName = event.packageName?.toString()?.takeIf { it.isNotBlank() } ?: return
+        if (packageName == this.packageName) return
+
+        val previousPackage = foregroundPackage
+        foregroundPackage = packageName
+        if (previousPackage != packageName) {
+            stopJoystick()
+        }
+        OverlayService.onForegroundPackageChanged(packageName)
     }
 
     override fun onInterrupt() {
-        // Android puede interrumpir el servicio cuando cambia el estado de Accesibilidad.
+        stopJoystick()
+        OverlayService.hideForGesture()
+        Log.w(TAG, "Android interrumpió el servicio de Accesibilidad.")
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) {
+        if (event.action == KeyEvent.ACTION_UP) {
+            if (consumedKeyCodes.remove(event.keyCode)) {
+                if (event.keyCode in JOYSTICK_KEY_CODES) {
+                    pressedJoystickKeys.remove(event.keyCode)
+                    updateJoystickDirection()
+                }
+                return true
+            }
             return false
         }
 
-        val profile = ProfileStore.getActiveProfile(this) ?: return false
-        val mapping = profile.mappings.firstOrNull { it.keyCode == event.keyCode } ?: return false
-        return performMappedTap(mapping)
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+        if (event.repeatCount > 0) return event.keyCode in consumedKeyCodes
+
+        val packageName = foregroundPackage ?: return false
+        val profile = ProfileStore.getProfileForPackage(this, packageName) ?: return false
+
+        val joystick = profile.controls.firstOrNull { it.kind == ControlKind.JOYSTICK }
+        if (joystick != null && event.keyCode in JOYSTICK_KEY_CODES) {
+            consumedKeyCodes.add(event.keyCode)
+            pressedJoystickKeys.add(event.keyCode)
+            activeJoystickControl = joystick
+            activeJoystickProfile = profile
+            updateJoystickDirection()
+            return true
+        }
+
+        val control = profile.controls.firstOrNull {
+            it.kind == ControlKind.BUTTON && it.keyCode > 0 && it.keyCode == event.keyCode
+        } ?: return false
+
+        consumedKeyCodes.add(event.keyCode)
+        if (!performMappedTap(control)) {
+            Log.w(TAG, "Android no aceptó el toque asignado a " + control.label)
+        }
+        return true
     }
 
-    fun performMappedTap(mapping: KeyMapping): Boolean {
+    fun performMappedTap(control: MappingControl): Boolean {
         return try {
-            val windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-            val bounds: Rect = windowManager.currentWindowMetrics.bounds
-            val x = bounds.left + (bounds.width() * mapping.xPercent / 100f)
-            val y = bounds.top + (bounds.height() * mapping.yPercent / 100f)
-
-            val path = Path().apply {
-                moveTo(x, y)
-            }
+            clearJoystickState()
+            val bounds: Rect = screenBounds()
+            val x = bounds.left + bounds.width() * (control.x + control.width / 2f)
+            val y = bounds.top + bounds.height() * (control.y + control.height / 2f)
+            val path = Path().apply { moveTo(x, y) }
             val gesture = GestureDescription.Builder()
-                .addStroke(GestureDescription.StrokeDescription(path, 0L, 65L))
+                .addStroke(GestureDescription.StrokeDescription(path, 0L, TAP_DURATION_MS))
                 .build()
 
             OverlayService.hideForGesture()
@@ -72,34 +127,183 @@ class AccessibilityTouchService : AccessibilityService() {
 
                     override fun onCancelled(gestureDescription: GestureDescription?) {
                         OverlayService.restoreAfterGesture()
+                        Log.w(TAG, "Android canceló el toque enviado.")
                     }
                 },
-                Handler(Looper.getMainLooper())
+                mainHandler
             )
-
-            if (!accepted) {
-                OverlayService.restoreAfterGesture()
-            }
+            if (!accepted) OverlayService.restoreAfterGesture()
             accepted
         } catch (exception: Exception) {
+            DiagnosticsLog.record(this, "ERROR", "No se pudo enviar un toque de Accesibilidad.", exception)
             Log.e(TAG, "No se pudo enviar el toque de Accesibilidad.", exception)
             OverlayService.restoreAfterGesture()
             false
         }
     }
 
+    private fun updateJoystickDirection() {
+        if (activeJoystickControl == null) return
+        if (!joystickDispatchInFlight) dispatchJoystickSegment()
+    }
+
+    private fun dispatchJoystickSegment() {
+        if (joystickDispatchInFlight) return
+        val control = activeJoystickControl ?: return
+        val profile = activeJoystickProfile ?: return
+
+        try {
+            val bounds = screenBounds()
+            val centerX = bounds.left + bounds.width() * (control.x + control.width / 2f)
+            val centerY = bounds.top + bounds.height() * (control.y + control.height / 2f)
+            val radius = minOf(
+                bounds.width() * control.width,
+                bounds.height() * control.height
+            ) * 0.46f * profile.joystickSensitivity
+
+            var directionX = 0f
+            var directionY = 0f
+            if (KeyEvent.KEYCODE_D in pressedJoystickKeys) directionX += 1f
+            if (KeyEvent.KEYCODE_A in pressedJoystickKeys) directionX -= 1f
+            if (KeyEvent.KEYCODE_S in pressedJoystickKeys) directionY += 1f
+            if (KeyEvent.KEYCODE_W in pressedJoystickKeys) directionY -= 1f
+
+            val magnitude = hypot(directionX, directionY)
+            if (magnitude > 1f) {
+                directionX /= magnitude
+                directionY /= magnitude
+            }
+
+            val destinationX = centerX + directionX * radius
+            val destinationY = centerY + directionY * radius
+            val start = joystickCurrentPoint ?: Pair(centerX, centerY)
+            val returningToCenter = pressedJoystickKeys.isEmpty()
+            val keepPointerDown = !returningToCenter ||
+                hypot(destinationX - centerX, destinationY - centerY) > 1.5f
+
+            val path = Path().apply {
+                moveTo(start.first, start.second)
+                lineTo(destinationX, destinationY)
+            }
+
+            val previousStroke = joystickStroke
+            val nextStroke = if (previousStroke == null) {
+                GestureDescription.StrokeDescription(
+                    path,
+                    0L,
+                    JOYSTICK_SEGMENT_MS,
+                    keepPointerDown
+                )
+            } else {
+                if (!previousStroke.willContinue()) {
+                    clearJoystickState()
+                    return
+                }
+                previousStroke.continueStroke(
+                    path,
+                    0L,
+                    JOYSTICK_SEGMENT_MS,
+                    keepPointerDown
+                )
+            }
+
+            val gesture = GestureDescription.Builder()
+                .addStroke(nextStroke)
+                .build()
+
+            joystickDispatchInFlight = true
+            val accepted = dispatchGesture(
+                gesture,
+                object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        joystickDispatchInFlight = false
+                        joystickStroke = nextStroke
+                        joystickCurrentPoint = Pair(destinationX, destinationY)
+
+                        val distanceFromCenter = hypot(
+                            destinationX - centerX,
+                            destinationY - centerY
+                        )
+                        if (pressedJoystickKeys.isNotEmpty() || distanceFromCenter > 1.5f) {
+                            dispatchJoystickSegment()
+                        } else {
+                            clearJoystickState()
+                        }
+                    }
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        DiagnosticsLog.record(this, "WARN", "Android canceló el movimiento continuo del joystick.")
+                        Log.w(TAG, "Android canceló el movimiento continuo del joystick.")
+                        clearJoystickState()
+                    }
+                },
+                mainHandler
+            )
+
+            if (!accepted) {
+                DiagnosticsLog.record(this, "WARN", "Android no aceptó un segmento del joystick.")
+                Log.w(TAG, "Android no aceptó el segmento del joystick.")
+                clearJoystickState()
+            }
+        } catch (exception: Exception) {
+            DiagnosticsLog.record(this, "ERROR", "Error al mover el joystick virtual.", exception)
+            Log.e(TAG, "Error al mover el joystick virtual.", exception)
+            clearJoystickState()
+        }
+    }
+
+    private fun stopJoystick() {
+        pressedJoystickKeys.clear()
+        consumedKeyCodes.removeAll(JOYSTICK_KEY_CODES)
+        if (activeJoystickControl == null) return
+        if (joystickStroke == null && !joystickDispatchInFlight) {
+            clearJoystickState()
+        } else {
+            updateJoystickDirection()
+        }
+    }
+
+    private fun clearJoystickState() {
+        activeJoystickControl = null
+        activeJoystickProfile = null
+        joystickStroke = null
+        joystickCurrentPoint = null
+        joystickDispatchInFlight = false
+        pressedJoystickKeys.clear()
+    }
+
+    private fun screenBounds(): Rect {
+        val manager = getSystemService(WINDOW_SERVICE) as WindowManager
+        return manager.currentWindowMetrics.bounds
+    }
+
     override fun onDestroy() {
+        stopJoystick()
+        foregroundPackage = null
         if (activeService === this) {
             activeService = null
         }
+        OverlayService.stopForAccessibility(this)
         super.onDestroy()
     }
 
     companion object {
         private const val TAG = "MapperAccessibility"
+        private const val TAP_DURATION_MS = 65L
+        private const val JOYSTICK_SEGMENT_MS = 75L
+        private val JOYSTICK_KEY_CODES = setOf(
+            KeyEvent.KEYCODE_W,
+            KeyEvent.KEYCODE_A,
+            KeyEvent.KEYCODE_S,
+            KeyEvent.KEYCODE_D
+        )
 
         @Volatile
         private var activeService: AccessibilityTouchService? = null
+
+        @Volatile
+        var foregroundPackage: String? = null
+            private set
 
         fun getInstance(): AccessibilityTouchService? = activeService
 
