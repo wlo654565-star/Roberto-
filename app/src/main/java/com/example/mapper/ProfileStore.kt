@@ -40,8 +40,12 @@ object ProfileStore {
     private const val PREFS_NAME = "mapper_profiles"
     private const val KEY_PROFILES = "profiles_json"
     private const val KEY_ACTIVE_PROFILE = "active_profile"
+    private const val KEY_ACTIVE_PROFILE_BY_PACKAGE_PREFIX = "active_profile_for:"
     private const val FORMAT_VERSION = 3
     private val lock = Any()
+
+    private fun activeProfileKey(packageName: String): String =
+        KEY_ACTIVE_PROFILE_BY_PACKAGE_PREFIX + packageName
 
     fun getProfiles(context: Context): List<MapperProfile> {
         synchronized(lock) {
@@ -65,18 +69,47 @@ object ProfileStore {
         if (packageName.isNullOrBlank()) return null
         synchronized(lock) {
             val profiles = readProfiles(context)
-            val storedActive = preferences(context).getString(KEY_ACTIVE_PROFILE, null)
-            val active = profiles.firstOrNull { it.id == storedActive }
-                ?: profiles.firstOrNull { it.name == storedActive }
-            return active?.takeIf { it.targetPackage == packageName }
-                ?: profiles.firstOrNull { it.targetPackage == packageName }
+            val prefs = preferences(context)
+            val selectedForPackage = prefs.getString(activeProfileKey(packageName), null)
+            val storedActive = prefs.getString(KEY_ACTIVE_PROFILE, null)
+            val selected = selectProfileForPackage(
+                profiles = profiles,
+                packageName = packageName,
+                packageProfileId = selectedForPackage,
+                globalProfileId = storedActive
+            )
+            if (selected != null && selectedForPackage != selected.id) {
+                prefs.edit().putString(activeProfileKey(packageName), selected.id).apply()
+            }
+            return selected
         }
     }
 
     fun setActiveProfile(context: Context, profileId: String) {
-        val exists = getProfiles(context).any { it.id == profileId }
-        if (!exists) return
-        preferences(context).edit().putString(KEY_ACTIVE_PROFILE, profileId).apply()
+        synchronized(lock) {
+            val profile = readProfiles(context).firstOrNull { it.id == profileId } ?: return
+            val editor = preferences(context).edit()
+                .putString(KEY_ACTIVE_PROFILE, profile.id)
+            profile.targetPackage
+                ?.takeIf { it.isNotBlank() }
+                ?.let { editor.putString(activeProfileKey(it), profile.id) }
+            editor.apply()
+        }
+    }
+
+    internal fun selectProfileForPackage(
+        profiles: List<MapperProfile>,
+        packageName: String,
+        packageProfileId: String?,
+        globalProfileId: String?
+    ): MapperProfile? {
+        return profiles.firstOrNull {
+            it.id == packageProfileId && it.targetPackage == packageName
+        } ?: profiles.firstOrNull {
+            it.id == globalProfileId && it.targetPackage == packageName
+        } ?: profiles.firstOrNull {
+            it.name == globalProfileId && it.targetPackage == packageName
+        } ?: profiles.firstOrNull { it.targetPackage == packageName }
     }
 
     fun saveProfile(context: Context, profile: MapperProfile) {
