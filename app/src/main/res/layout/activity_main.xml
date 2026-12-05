@@ -170,7 +170,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:text="Aviso: las asignaciones de teclado dependen de que Android permita filtrar las teclas. El mouse no se puede interceptar globalmente en todas las aplicaciones. No se desactivan ni evaden protecciones de juegos."
-            android:textAppearance="?attr/textAppearanceSmall" />
+            android:textAppearance="?android:attr/textAppearanceSmall" />
 
     </LinearLayout>
 </ScrollView>
