@@ -27,8 +27,8 @@ Los perfiles tienen un identificador estable y un paquete de aplicación. Se pue
 3. Abrí el editor visual.
 4. Agregá un botón o un joystick.
 5. Tocá un control en el área de calibración y movelo con el dedo.
-6. En un botón, pulsá `Asignar tecla` y luego una tecla del teclado físico OTG.
-7. Para el mouse, elegí `Capturar botón del mouse` y pulsá un botón mientras Mapper está visible. La app solo asigna lo que Android entrega a esa ventana.
+6. En un botón, pulsá `Asignar tecla` y luego una tecla del teclado físico OTG. La captura espera 10 segundos; si no recibe una tecla, muestra un aviso, registra el problema y no asigna nada.
+7. Para el mouse, elegí `Capturar botón del mouse` y pulsá un botón mientras Mapper está visible. La app solo asigna lo que Android entrega a esa ventana. Si no recibe el evento en 10 segundos, avisa que no pudo detectarlo y no crea una asignación.
 8. Ajustá el tamaño y la sensibilidad WASD si lo necesitás. El valor se muestra en porcentaje.
 9. Los cambios se guardan automáticamente en el almacenamiento privado.
 
@@ -95,4 +95,4 @@ Sube el artefacto `MapperMotoG60S-debug`, que contiene `app/build/outputs/apk/de
 
 ## Límites y prueba física
 
-Una compilación verde solo demuestra que el proyecto compila y sus pruebas unitarias pasan. No confirma compatibilidad en Free Fire ni en otro juego. Esa compatibilidad requiere prueba real en el Moto G60S con el teclado/mouse OTG usados. Mapper no necesita root y no evade anti-cheat ni restricciones de aplicaciones.
+GitHub Actions ejecución #17 terminó correctamente: `testDebugUnitTest` y `assembleDebug` pasaron y se publicó el APK debug. Una compilación verde solo demuestra que el proyecto compila y sus pruebas unitarias pasan. No confirma compatibilidad en Free Fire ni en otro juego. Esa compatibilidad requiere prueba real en el Moto G60S con el teclado/mouse OTG usados. Mapper no necesita root y no evade anti-cheat ni restricciones de aplicaciones.
