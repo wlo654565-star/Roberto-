@@ -94,4 +94,67 @@ class ProfileRulesTest {
         assertNull(ProfileRules.validate(first))
         assertNull(ProfileRules.validate(second))
     }
+
+    @Test
+    fun restoresTheLastSelectedProfileForEachPackage() {
+        val appAFirst = MapperProfile(
+            name = "Perfil A1",
+            targetPackage = "com.example.gamea",
+            id = "a-first"
+        )
+        val appASelected = MapperProfile(
+            name = "Perfil A2",
+            targetPackage = "com.example.gamea",
+            id = "a-selected"
+        )
+        val appBSelected = MapperProfile(
+            name = "Perfil B1",
+            targetPackage = "com.example.gameb",
+            id = "b-selected"
+        )
+        val profiles = listOf(appAFirst, appASelected, appBSelected)
+
+        assertEquals(
+            appASelected,
+            ProfileStore.selectProfileForPackage(
+                profiles,
+                "com.example.gamea",
+                packageProfileId = "a-selected",
+                globalProfileId = "b-selected"
+            )
+        )
+        assertEquals(
+            appBSelected,
+            ProfileStore.selectProfileForPackage(
+                profiles,
+                "com.example.gameb",
+                packageProfileId = null,
+                globalProfileId = "a-selected"
+            )
+        )
+    }
+
+    @Test
+    fun ignoresAStoredProfileIdFromAnotherPackage() {
+        val first = MapperProfile(
+            name = "Primero",
+            targetPackage = "com.example.game",
+            id = "first"
+        )
+        val secondApp = MapperProfile(
+            name = "Otro",
+            targetPackage = "com.example.other",
+            id = "other"
+        )
+
+        assertEquals(
+            first,
+            ProfileStore.selectProfileForPackage(
+                listOf(first, secondApp),
+                "com.example.game",
+                packageProfileId = "other",
+                globalProfileId = "other"
+            )
+        )
+    }
 }
