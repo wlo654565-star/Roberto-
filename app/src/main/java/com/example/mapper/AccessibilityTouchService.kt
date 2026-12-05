@@ -50,7 +50,7 @@ class AccessibilityTouchService : AccessibilityService() {
             return
         }
 
-        val packageName = event.packageName?.toString()?.takeIf { it.isNotBlank() } ?: return
+        val packageName = event.packageName?.toString()?.takeIf { it.isNotBlank() }
         val previousPackage = foregroundPackage
         foregroundPackage = packageName
         if (previousPackage != packageName) {
