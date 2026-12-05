@@ -41,4 +41,33 @@ class CoordinateMapperTest {
         assertEquals(0.80f, CoordinateMapper.toNormalizedX(1200, 1000, 0.20f), 0.001f)
         assertEquals(0.70f, CoordinateMapper.toNormalizedY(1200, 1000, 0.30f), 0.001f)
     }
+
+    @Test
+    fun previewHeightMatchesPortraitAndLandscapeScreenAspectRatios() {
+        assertEquals(
+            889,
+            CoordinateMapper.previewHeightForScreen(
+                previewWidth = 400,
+                screenWidth = 1080,
+                screenHeight = 2400
+            )
+        )
+        assertEquals(
+            360,
+            CoordinateMapper.previewHeightForScreen(
+                previewWidth = 800,
+                screenWidth = 2400,
+                screenHeight = 1080
+            )
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun previewHeightRejectsInvalidScreenDimensions() {
+        CoordinateMapper.previewHeightForScreen(
+            previewWidth = 400,
+            screenWidth = 0,
+            screenHeight = 2400
+        )
+    }
 }
