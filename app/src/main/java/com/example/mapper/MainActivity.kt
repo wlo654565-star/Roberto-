@@ -16,6 +16,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.View
 import android.view.MotionEvent
 import android.widget.ArrayAdapter
 import android.widget.Button

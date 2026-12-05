@@ -270,7 +270,7 @@ class MappingEditorActivity : Activity() {
             if (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS) {
                 val button = event.actionButton
                 if (button != 0) {
-                    captureMouseButton(button)
+                    assignCapturedMouseButton(button)
                     return true
                 }
             }
@@ -286,14 +286,14 @@ class MappingEditorActivity : Activity() {
             InputDeviceStatus.markMouseEvent()
             val button = firstButtonInMask(event.buttonState)
             if (button != 0) {
-                captureMouseButton(button)
+                assignCapturedMouseButton(button)
                 return true
             }
         }
         return super.dispatchTouchEvent(event)
     }
 
-    private fun captureMouseButton(button: Int) {
+    private fun assignCapturedMouseButton(button: Int) {
         val selected = canvas.selectedControl()
         if (selected == null || selected.kind != ControlKind.BUTTON) {
             waitingForMouse = false
