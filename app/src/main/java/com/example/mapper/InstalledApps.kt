@@ -50,13 +50,13 @@ object MouseInputMonitor {
 
     @Suppress("DEPRECATION")
     fun connectedDeviceNames(): List<String> {
-        return InputDevice.getDeviceIds().mapNotNull { id ->
+        return InputDevice.getDeviceIds().asSequence().mapNotNull { id ->
             val device = InputDevice.getDevice(id) ?: return@mapNotNull null
             if ((device.sources and InputDevice.SOURCE_MOUSE) != InputDevice.SOURCE_MOUSE) {
                 return@mapNotNull null
             }
             device.name
-        }.distinct()
+        }.distinct().toList()
     }
 
     fun statusText(): String {

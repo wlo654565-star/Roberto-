@@ -230,7 +230,7 @@ class AccessibilityTouchService : AccessibilityService() {
                     }
 
                     override fun onCancelled(gestureDescription: GestureDescription?) {
-                        DiagnosticsLog.record(this, "WARN", "Android canceló el movimiento continuo del joystick.")
+                        DiagnosticsLog.record(this@AccessibilityTouchService, "WARN", "Android canceló el movimiento continuo del joystick.")
                         Log.w(TAG, "Android canceló el movimiento continuo del joystick.")
                         clearJoystickState()
                     }
