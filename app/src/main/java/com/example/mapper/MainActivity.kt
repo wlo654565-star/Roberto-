@@ -24,6 +24,7 @@ import android.widget.EditText
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import rikka.shizuku.Shizuku
 
 class MainActivity : Activity() {
 
@@ -35,6 +36,33 @@ class MainActivity : Activity() {
     private lateinit var inputStatusText: TextView
     private lateinit var errorLogText: TextView
     private lateinit var shizukuInfoText: TextView
+
+
+    private val shizukuPermissionListener =
+        Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+            if (requestCode == ShizukuManager.PERMISSION_REQUEST_CODE) {
+                showMessage(
+                    if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                        "Permiso de Shizuku concedido. Todavía no habilita funciones de entrada dentro de otras aplicaciones."
+                    } else {
+                        "Permiso de Shizuku denegado. Mapper seguirá usando su motor actual."
+                    }
+                )
+                updateStatus()
+            }
+        }
+
+    private val shizukuBinderReceivedListener = object : Shizuku.OnBinderReceivedListener {
+        override fun onBinderReceived() {
+            runOnUiThread { updateStatus() }
+        }
+    }
+
+    private val shizukuBinderDeadListener = object : Shizuku.OnBinderDeadListener {
+        override fun onBinderDead() {
+            runOnUiThread { updateStatus() }
+        }
+    }
 
     private var installedApps: List<InstalledApp> = emptyList()
     private var filteredProfiles: List<MapperProfile> = emptyList()
@@ -97,6 +125,9 @@ class MainActivity : Activity() {
         errorLogText = findViewById(R.id.errorLogText)
         shizukuInfoText = findViewById(R.id.shizukuInfoText)
         shizukuInfoText.setOnClickListener { requestShizukuPermission() }
+        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+        Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener)
+        Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
 
         findViewById<Button>(R.id.createProfileButton).setOnClickListener { showCreateProfileDialog() }
         findViewById<Button>(R.id.duplicateProfileButton).setOnClickListener { showDuplicateProfileDialog() }
@@ -130,6 +161,13 @@ class MainActivity : Activity() {
         selectApplicationInSpinner(selectedPackage)
         refreshProfiles(activeProfile?.id)
         updateStatus()
+    }
+
+    override fun onDestroy() {
+        Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
+        Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
+        super.onDestroy()
     }
 
     override fun onResume() {
