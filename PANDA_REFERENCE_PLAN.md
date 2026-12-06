@@ -356,3 +356,28 @@ Investigación técnica completada:
 - Un overlay puede ser ocultado por la app destino o restringido por Android 12.
 - No se puede prometer que cualquier juego acepte entradas sintetizadas ni que permita overlays.
 - Si el dispositivo no ofrece una ruta autorizada para una capacidad, se informa como no compatible; no se sustituye por Accesibilidad ni se evade la protección del juego.
+
+
+## 10. Iteración de estado flotante y Shizuku
+
+Commits de implementación:
+- 421245a7f7bf33646f8a0c2bb578f8056bfbeff8: listeners de permiso y ciclo de vida del binder de Shizuku.
+- 50d8b572a7545f39d1398e502210c5ac6d2ded1b: constante pública del código de solicitud.
+- f040a8cd861a9eae3b7e888069a3df0d63015800: activar compilación CI para la rama de trabajo.
+
+Implementado:
+- La pantalla principal actualiza el estado cuando Shizuku conecta o pierde el binder.
+- Se procesa el resultado de concesión/denegación de permiso y se retiran los listeners al destruir la actividad.
+- La compilación de la rama se ejecuta en cada push.
+- La superposición muestra una etiqueta pasiva de estado para el perfil activo. Si el perfil está vacío, informa explícitamente "perfil vacío" en lugar de dejar al usuario sin indicación visual.
+
+Verificación:
+- GitHub Actions run 47588629281 para commit f040a8cd861a9eae3b7e888069a3df0d63015800: success.
+- La etiqueta pasiva se añadió después de esa ejecución y requiere una nueva compilación.
+- No se ha verificado en el Moto G60S físico.
+
+Pendiente o fuera de alcance:
+- Un editor interactivo dentro de otra aplicación y captura global/inyección de entradas no se implementan en esta iteración. Android limita el foco y el paso de eventos de ventanas superpuestas; no se afirmará compatibilidad sin pruebas específicas.
+- Shizuku sigue siendo únicamente estado/permisos; no se ejecuta un servicio privilegiado ni se usa para inyectar eventos.
+- La sustitución de Accesibilidad no está implementada. El motor existente sigue dependiendo de ella.
+- Las funciones de automatización de combate, macros o evasión quedan fuera del alcance.
