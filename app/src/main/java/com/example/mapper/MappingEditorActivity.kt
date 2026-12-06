@@ -22,6 +22,8 @@ class MappingEditorActivity : Activity() {
     private lateinit var selectedControlText: TextView
     private lateinit var captureKeyButton: Button
     private lateinit var captureMouseButton: Button
+    private lateinit var captureWheelButton: Button
+    private lateinit var wheelCaptureStatusText: TextView
     private lateinit var mouseCaptureStatusText: TextView
     private lateinit var sensitivitySeekBar: SeekBar
     private lateinit var sensitivityValue: TextView
@@ -34,6 +36,7 @@ class MappingEditorActivity : Activity() {
     private var selectedControlId: String? = null
     private var waitingForKey = false
     private var waitingForMouse = false
+    private var waitingForWheel = false
     private var bindingSensitivity = false
 
     private val autoSaveRunnable = Runnable { persistProfile() }
@@ -51,6 +54,22 @@ class MappingEditorActivity : Activity() {
             mouseCaptureStatusText.text = "No se detectó el botón: Android no entregó el evento a Mapper."
             DiagnosticsLog.record(this, "WARN", "No se recibió un botón del mouse durante la captura visible.")
             showMessage("No se pudo detectar el mouse. No se asignó nada; Android no entregó el clic a Mapper.")
+        }
+    }
+
+    private val wheelCaptureTimeout = Runnable {
+        if (waitingForWheel) {
+            endWheelCapture()
+            wheelCaptureStatusText.text =
+                "No se recibió la rueda sobre el lienzo. Android no entregó el evento a esa vista."
+            DiagnosticsLog.record(
+                this,
+                "WARN",
+                "No se recibió un evento de rueda del mouse sobre el lienzo durante la captura."
+            )
+            showMessage(
+                "No se detectó la rueda sobre el lienzo. No se asignó nada; Android no entregó el evento a Mapper."
+            )
         }
     }
 
@@ -86,6 +105,8 @@ class MappingEditorActivity : Activity() {
         captureKeyButton = findViewById(R.id.assignKeyButton)
         captureMouseButton = findViewById(R.id.captureMouseButton)
         mouseCaptureStatusText = findViewById(R.id.mouseCaptureStatusText)
+        captureWheelButton = findViewById(R.id.captureWheelButton)
+        wheelCaptureStatusText = findViewById(R.id.wheelCaptureStatusText)
         sensitivitySeekBar = findViewById(R.id.joystickSensitivitySeekBar)
         sensitivityValue = findViewById(R.id.joystickSensitivityValue)
         saveStatusText = findViewById(R.id.editorSaveStatusText)
@@ -104,6 +125,26 @@ class MappingEditorActivity : Activity() {
             showMessage(
                 "Esta vista es una calibración. Para probar una entrada real, guardá automáticamente y abrí la aplicación del perfil."
             )
+        }
+        canvas.onMouseWheel = { directions ->
+            if (!waitingForWheel) {
+                false
+            } else {
+                InputDeviceStatus.markMouseEvent()
+                endWheelCapture()
+                val description = directions.joinToString(" + ") { it.displayName }
+                wheelCaptureStatusText.text =
+                    "Android entregó al lienzo: $description. Solo diagnóstico; no se asignó una acción."
+                DiagnosticsLog.record(
+                    this,
+                    "INFO",
+                    "Android entregó al lienzo de Mapper un evento de rueda: $description."
+                )
+                showMessage(
+                    "Mapper recibió la rueda ($description) sobre el lienzo. No se asignó ninguna acción."
+                )
+                true
+            }
         }
 
         canvas.setControls(controls)
@@ -148,6 +189,7 @@ class MappingEditorActivity : Activity() {
 
         captureKeyButton.setOnClickListener { toggleKeyCapture() }
         captureMouseButton.setOnClickListener { toggleMouseCapture() }
+        captureWheelButton.setOnClickListener { toggleWheelCapture() }
 
         findViewById<Button>(R.id.smallerControlButton).setOnClickListener {
             resizeSelected(0.90f)
@@ -238,6 +280,7 @@ class MappingEditorActivity : Activity() {
         }
 
         endMouseCapture()
+        endWheelCapture()
         waitingForKey = true
         captureKeyButton.text = "Cancelar captura de tecla"
         mouseCaptureStatusText.text = "Esperando una tecla del teclado físico conectado a Mapper."
@@ -264,6 +307,7 @@ class MappingEditorActivity : Activity() {
         }
 
         endKeyCapture()
+        endWheelCapture()
         waitingForMouse = true
         captureMouseButton.text = "Cancelar captura del mouse"
         mouseCaptureStatusText.text =
@@ -273,6 +317,23 @@ class MappingEditorActivity : Activity() {
         if (InputDeviceStatus.connectedMouseNames().isEmpty()) {
             DiagnosticsLog.record(this, "WARN", "Captura de mouse iniciada sin un mouse físico detectado.")
         }
+    }
+
+    private fun toggleWheelCapture() {
+        if (waitingForWheel) {
+            endWheelCapture()
+            wheelCaptureStatusText.text = "Detección de rueda cancelada."
+            return
+        }
+
+        endKeyCapture()
+        endMouseCapture()
+        waitingForWheel = true
+        captureWheelButton.text = "Cancelar detección de rueda"
+        wheelCaptureStatusText.text =
+            "Mové la rueda con el puntero sobre el lienzo. Solo se comprueba la entrega del evento; no se asigna."
+        saveHandler.removeCallbacks(wheelCaptureTimeout)
+        saveHandler.postDelayed(wheelCaptureTimeout, CAPTURE_TIMEOUT_MS)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -408,6 +469,14 @@ class MappingEditorActivity : Activity() {
         }
     }
 
+    private fun endWheelCapture() {
+        waitingForWheel = false
+        saveHandler.removeCallbacks(wheelCaptureTimeout)
+        if (::captureWheelButton.isInitialized) {
+            captureWheelButton.text = "Detectar rueda del mouse"
+        }
+    }
+
     private fun updateSelected(updated: MappingControl) {
         canvas.updateSelected(updated)
         selectedControlId = updated.id
@@ -486,6 +555,7 @@ class MappingEditorActivity : Activity() {
     private fun cancelCaptureModes() {
         endKeyCapture()
         endMouseCapture()
+        endWheelCapture()
     }
 
     override fun onStop() {

@@ -37,6 +37,32 @@ object InstalledApps {
     }
 }
 
+
+enum class MouseWheelDirection(val displayName: String) {
+    UP("rueda arriba"),
+    DOWN("rueda abajo"),
+    LEFT("rueda izquierda"),
+    RIGHT("rueda derecha")
+}
+
+object MouseWheelInput {
+    private const val SCROLL_EPSILON = 0.01f
+
+    fun directions(verticalScroll: Float, horizontalScroll: Float): List<MouseWheelDirection> {
+        if (!verticalScroll.isFinite() || !horizontalScroll.isFinite()) return emptyList()
+        val result = mutableListOf<MouseWheelDirection>()
+        when {
+            verticalScroll > SCROLL_EPSILON -> result.add(MouseWheelDirection.UP)
+            verticalScroll < -SCROLL_EPSILON -> result.add(MouseWheelDirection.DOWN)
+        }
+        when {
+            horizontalScroll > SCROLL_EPSILON -> result.add(MouseWheelDirection.RIGHT)
+            horizontalScroll < -SCROLL_EPSILON -> result.add(MouseWheelDirection.LEFT)
+        }
+        return result
+    }
+}
+
 object InputDeviceStatus {
     @Volatile
     private var lastKeyboardEventAt: Long = 0L

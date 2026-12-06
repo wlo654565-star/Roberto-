@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.max
@@ -55,6 +56,7 @@ class MappingEditorView(context: Context) : View(context) {
     var onSelectionChanged: ((MappingControl?) -> Unit)? = null
     var onControlsChanged: ((List<MappingControl>) -> Unit)? = null
     var onPreviewTest: ((MappingControl) -> Unit)? = null
+    var onMouseWheel: ((List<MouseWheelDirection>) -> Boolean)? = null
 
     init {
         contentDescription = "Editor visual de controles. Tocá un botón para seleccionarlo y arrastralo para moverlo."
@@ -172,6 +174,21 @@ class MappingEditorView(context: Context) : View(context) {
             screen.bottom - dp(10),
             textPaint
         )
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.isFromSource(InputDevice.SOURCE_MOUSE) &&
+            event.actionMasked == MotionEvent.ACTION_SCROLL
+        ) {
+            val directions = MouseWheelInput.directions(
+                verticalScroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL),
+                horizontalScroll = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
+            )
+            if (directions.isNotEmpty() && onMouseWheel?.invoke(directions) == true) {
+                return true
+            }
+        }
+        return super.onGenericMotionEvent(event)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
