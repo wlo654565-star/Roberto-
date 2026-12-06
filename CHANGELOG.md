@@ -63,3 +63,15 @@
 - GitHub Actions #34: SUCCESS, pruebas unitarias y APK debug final.
 - Artefacto final Actions #34: ID 15960187353, SHA-256 ZIP `606e433867bb2a85cf7bf1f7ea22d9130a7832141e98c361fc4eb32ed8ef3539`.
 - Prueba física en Moto G60S, rueda OTG y compatibilidad con Free Fire: pendientes.
+
+
+## 2026-12-06 - Preparación de Shizuku y perfiles vacíos
+
+- Al seleccionar una aplicación instalada sin perfiles, Mapper crea automáticamente un perfil local vacío asociado a su paquete.
+- Se quitó la validación que impedía activar Mapper cuando el perfil no tenía controles.
+- La pantalla principal muestra el estado real del servidor Shizuku y permite solicitar autorización tocando el estado.
+- Se aclara que la autorización Shizuku todavía no sustituye el motor de entrada actual.
+- Se simplificaron los textos de inicio y se dejó explícito que el editor sigue siendo externo en esta iteración.
+- La superposición sigue requiriendo su permiso especial de Android.
+- **No se retiró Accesibilidad:** el servicio actual todavía depende de ella para detectar la aplicación y procesar la entrada. Quitarla antes de reemplazar esas funciones rompería el comportamiento existente.
+- **No se implementó inyección de entradas ni mapeo dentro de juegos.** La compilación de esta rama está pendiente de GitHub Actions y prueba física.
