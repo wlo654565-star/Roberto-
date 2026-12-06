@@ -664,7 +664,7 @@ class MainActivity : Activity() {
         try {
             ProfileStore.setActiveProfile(this, profile.id)
             OverlayService.start(this)
-            showMessage("Mapper está activado. Salí de Mapper y abrí manualmente la aplicación elegida desde su icono. Los controles aparecerán cuando esté en primer plano.")
+            showMessage("Mapper está activado. Volvé a esta pantalla y tocá «Abrir aplicación seleccionada». Los controles aparecerán cuando Android detecte esa aplicación en primer plano.")
         } catch (exception: Exception) {
             DiagnosticsLog.record(this, "ERROR", "Android no permitió iniciar Mapper.", exception)
             showMessage(exception.message ?: "Android no permitió iniciar Mapper.")
