@@ -28,7 +28,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="3dp"
-            android:text="Configurá tus controles sin complicaciones"
+            android:text="Perfiles locales y controles visuales"
             android:textAppearance="?attr/textAppearanceTitleMedium" />
 
         <TextView
@@ -36,7 +36,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
-            android:text="Elegí una aplicación para empezar."
+            android:text="Elegí una aplicación. Mapper prepara automáticamente un perfil vacío."
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -204,7 +204,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="3  ·  Diseñá tus controles"
+                    android:text="3  ·  Editor visual"
                     android:textAppearance="?attr/textAppearanceTitleLarge"
                     android:textStyle="bold" />
 
@@ -212,7 +212,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Agregá botones o joystick, ubicalos con el dedo y asignales tus teclas OTG. Mapper guarda cada cambio."
+                    android:text="Abrí el editor para organizar visualmente el perfil. Los cambios se guardan en el teléfono."
                     android:textAppearance="?attr/textAppearanceBodyMedium"
                     android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -221,7 +221,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="58dp"
                     android:layout_marginTop="12dp"
-                    android:text="Abrir editor visual"
+                    android:text="Abrir editor de controles"
                     app:cornerRadius="16dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -262,7 +262,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="Shizuku es opcional. En esta versión solo se muestra su estado; no se usa para enviar entradas."
+                    android:text="Shizuku: tocá este estado para consultar el servidor y solicitar permiso. Esta versión todavía no lo usa como motor de entradas."
                     android:textAppearance="?attr/textAppearanceBodySmall"
                     android:textColor="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
@@ -285,7 +285,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Permisos necesarios"
+                    android:text="Permisos de funcionamiento"
                     android:textAppearance="?attr/textAppearanceTitleLarge"
                     android:textStyle="bold" />
 
@@ -293,7 +293,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Te explicamos para qué sirve cada permiso antes de abrir los ajustes de Android."
+                    android:text="La superposición permite mostrar la capa flotante. El servicio actual todavía requiere Accesibilidad; Shizuku aún no lo reemplaza."
                     android:textAppearance="?attr/textAppearanceBodySmall"
                     android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -311,7 +311,7 @@
                     style="?attr/materialButtonOutlinedStyle"
                     android:layout_width="match_parent"
                     android:layout_height="52dp"
-                    android:text="Activar Accesibilidad"
+                    android:text="Configurar permiso del servicio actual"
                     app:cornerRadius="14dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -320,7 +320,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
-            android:text="4  ·  Activá Mapper antes de abrir la aplicación"
+            android:text="4  ·  Activar Mapper"
             android:textAppearance="?attr/textAppearanceTitleLarge"
             android:textStyle="bold" />
 
@@ -329,7 +329,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
             android:layout_marginBottom="8dp"
-            android:text="Primero tocá Activar Mapper aquí. Cuando el estado indique ACTIVADO, salí de Mapper y abrí manualmente la aplicación elegida desde su icono. Mapper no abre por sí solo su pantalla encima del juego."
+            android:text="Podés activar Mapper aunque el perfil todavía no tenga controles. Después abrí la aplicación seleccionada. El editor actual sigue siendo una pantalla separada."
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
