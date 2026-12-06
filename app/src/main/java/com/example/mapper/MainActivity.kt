@@ -133,6 +133,7 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.duplicateProfileButton).setOnClickListener { showDuplicateProfileDialog() }
         findViewById<Button>(R.id.renameProfileButton).setOnClickListener { showRenameProfileDialog() }
         findViewById<Button>(R.id.openEditorButton).setOnClickListener { openEditor() }
+        findViewById<Button>(R.id.launchTargetAppButton).setOnClickListener { launchSelectedApplication() }
         findViewById<Button>(R.id.restoreProfileButton).setOnClickListener { confirmRestoreProfile() }
         findViewById<Button>(R.id.deleteProfileButton).setOnClickListener { confirmDeleteProfile() }
         findViewById<Button>(R.id.overlayPermissionButton).setOnClickListener { explainOverlayPermission() }
@@ -463,10 +464,39 @@ class MainActivity : Activity() {
             showMessage("Elegí una aplicación y creá o seleccioná un perfil.")
             return
         }
-        startActivity(
-            Intent(this, MappingEditorActivity::class.java)
-                .putExtra(MappingEditorActivity.EXTRA_PROFILE_ID, profile.id)
-        )
+        try {
+            startActivity(
+                Intent(this, MappingEditorActivity::class.java)
+                    .putExtra(MappingEditorActivity.EXTRA_PROFILE_ID, profile.id)
+            )
+        } catch (exception: Exception) {
+            DiagnosticsLog.record(this, "ERROR", "No se pudo abrir el editor visual.", exception)
+            AlertDialog.Builder(this)
+                .setTitle("No se pudo abrir el editor")
+                .setMessage("Mapper encontró un problema al abrir el editor. El error quedó guardado en Diagnóstico.\n\n${exception.localizedMessage ?: exception.javaClass.simpleName}")
+                .setPositiveButton("Entendido", null)
+                .show()
+        }
+    }
+
+    private fun launchSelectedApplication() {
+        val app = selectedApp()
+        if (app == null) {
+            showMessage("Primero elegí una aplicación instalada.")
+            return
+        }
+        val launchIntent = packageManager.getLaunchIntentForPackage(app.packageName)
+        if (launchIntent == null) {
+            showMessage("Android no ofrece un acceso directo para abrir ${app.label}.")
+            DiagnosticsLog.record(this, "WARN", "No hay actividad de inicio para ${app.packageName}.")
+            return
+        }
+        try {
+            startActivity(launchIntent)
+        } catch (exception: Exception) {
+            DiagnosticsLog.record(this, "ERROR", "No se pudo abrir ${app.label}.", exception)
+            showMessage("No se pudo abrir la aplicación: ${exception.localizedMessage ?: "error desconocido"}")
+        }
     }
 
     private fun confirmRestoreProfile() {
