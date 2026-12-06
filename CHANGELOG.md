@@ -75,3 +75,11 @@
 - La superposición sigue requiriendo su permiso especial de Android.
 - **No se retiró Accesibilidad:** el servicio actual todavía depende de ella para detectar la aplicación y procesar la entrada. Quitarla antes de reemplazar esas funciones rompería el comportamiento existente.
 - **No se implementó inyección de entradas ni mapeo dentro de juegos.** La compilación de esta rama está pendiente de GitHub Actions y prueba física.
+
+
+## Iteración Shizuku y estado flotante
+- Añadidos callbacks de permiso y conexión/desconexión del binder Shizuku, con retirada de listeners al cerrar MainActivity.
+- Habilitada la compilación de GitHub Actions en la rama feature.
+- Añadida una etiqueta flotante pasiva para mostrar el perfil activo y el estado "perfil vacío" al activar un perfil sin controles.
+- La etiqueta no recibe toques ni teclado y se retira junto con el resto de la superposición.
+- Pendiente: compilar esta última modificación y probarla físicamente en Moto G60S. Shizuku no es todavía un motor de entrada y Accesibilidad sigue siendo requerida por el motor actual.
