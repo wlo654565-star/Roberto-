@@ -61,6 +61,7 @@ class AccessibilityTouchService : AccessibilityService() {
         if (previousPackage == packageName) return
 
         foregroundPackage = packageName
+        consumedKeyCodes.clear()
         stopJoystick()
         OverlayService.onForegroundPackageChanged(packageName)
         DiagnosticsLog.record(
@@ -276,6 +277,7 @@ class AccessibilityTouchService : AccessibilityService() {
     }
 
     fun stopMappingInput() {
+        consumedKeyCodes.clear()
         stopJoystick()
     }
 
