@@ -381,3 +381,11 @@ Pendiente o fuera de alcance:
 - Shizuku sigue siendo únicamente estado/permisos; no se ejecuta un servicio privilegiado ni se usa para inyectar eventos.
 - La sustitución de Accesibilidad no está implementada. El motor existente sigue dependiendo de ella.
 - Las funciones de automatización de combate, macros o evasión quedan fuera del alcance.
+
+
+## 12. Endurecimiento del estado flotante
+
+- La etiqueta de estado usa una función pura compartida y probada: diferencia perfil vacío de perfil con controles, sanea nombres vacíos y cantidades negativas.
+- El ancho del estado flotante se limita al espacio disponible y nunca queda en cero o negativo en pantallas estrechas.
+- Se añadieron pruebas unitarias para texto, saneamiento y límites de ancho.
+- Esta mejora solo afecta a la presentación pasiva; no añade captura ni inyección de entradas.
