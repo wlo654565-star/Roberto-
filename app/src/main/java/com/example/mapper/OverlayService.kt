@@ -9,7 +9,9 @@ import android.content.Context
 import android.content.res.Configuration
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -18,6 +20,7 @@ import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
+import android.widget.TextView
 import android.widget.Toast
 
 class OverlayService : Service() {
@@ -30,7 +33,10 @@ class OverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
     private val entries = LinkedHashMap<String, OverlayEntry>()
+    private var statusOverlay: TextView? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingProfileSave: MapperProfile? = null
+    private val profileSaveRunnable = Runnable { persistPendingProfileSave() }
 
     private var foregroundPackage: String? = null
     private var activeProfile: MapperProfile? = null
@@ -129,6 +135,7 @@ class OverlayService : Service() {
 
     private fun refreshForCurrentPackage() {
         if (!startedByUser || hiddenForGesture) return
+        flushPendingProfileSave()
         if (!Settings.canDrawOverlays(this)) {
             removeAllOverlays()
             return
@@ -149,7 +156,10 @@ class OverlayService : Service() {
 
     private fun showProfile(profile: MapperProfile) {
         removeAllOverlays()
-        if (profile.targetPackage.isNullOrBlank() || profile.controls.isEmpty()) return
+        if (profile.targetPackage.isNullOrBlank()) return
+
+        showStatusOverlay(profile)
+        if (profile.controls.isEmpty()) return
 
         val bounds = windowManager.currentWindowMetrics.bounds
         val screenWidth = bounds.width().coerceAtLeast(1)
@@ -188,6 +198,46 @@ class OverlayService : Service() {
                 DiagnosticsLog.record(this, "ERROR", "No se pudo mostrar el control " + control.label, exception)
                 Log.e(TAG, "No se pudo mostrar el control " + control.label, exception)
             }
+        }
+    }
+
+    private fun showStatusOverlay(profile: MapperProfile) {
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val screenWidth = bounds.width().coerceAtLeast(1)
+        val statusText = TextView(this).apply {
+            text = StatusOverlayPresentation.label(profile.name, profile.controls.size)
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = GradientDrawable().apply {
+                setColor(Color.argb(220, 24, 34, 49))
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.argb(190, 132, 201, 255))
+            }
+            contentDescription = text
+            isFocusable = false
+            isClickable = false
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            x = 0
+            y = dp(24)
+            width = StatusOverlayPresentation.width(screenWidth, dp(24), dp(360))
+        }
+        try {
+            windowManager.addView(statusText, params)
+            statusOverlay = statusText
+        } catch (exception: Exception) {
+            DiagnosticsLog.record(this, "WARN", "No se pudo mostrar el estado flotante de Mapper.", exception)
+            Log.w(TAG, "No se pudo mostrar el estado flotante de Mapper.", exception)
         }
     }
 
@@ -232,14 +282,44 @@ class OverlayService : Service() {
                 }
             )
             activeProfile = updatedProfile
-            ProfileStore.saveProfile(this, updatedProfile)
+            scheduleProfileSave(updatedProfile)
         } catch (exception: Exception) {
             DiagnosticsLog.record(this, "WARN", "No se pudo mover un control flotante.", exception)
             Log.w(TAG, "No se pudo mover el control flotante.", exception)
         }
     }
 
+    private fun scheduleProfileSave(profile: MapperProfile) {
+        pendingProfileSave = profile
+        mainHandler.removeCallbacks(profileSaveRunnable)
+        mainHandler.postDelayed(profileSaveRunnable, PROFILE_SAVE_DEBOUNCE_MS)
+    }
+
+    private fun persistPendingProfileSave() {
+        val profile = pendingProfileSave ?: return
+        pendingProfileSave = null
+        try {
+            ProfileStore.saveProfile(this, profile)
+        } catch (exception: Exception) {
+            DiagnosticsLog.record(this, "ERROR", "No se pudo guardar la posición de los controles.", exception)
+            Log.e(TAG, "No se pudo guardar la posición de los controles.", exception)
+        }
+    }
+
+    private fun flushPendingProfileSave() {
+        mainHandler.removeCallbacks(profileSaveRunnable)
+        persistPendingProfileSave()
+    }
+
     private fun removeAllOverlays() {
+        statusOverlay?.let { view ->
+            try {
+                windowManager.removeView(view)
+            } catch (exception: Exception) {
+                Log.w(TAG, "El estado flotante ya no estaba adjunto.", exception)
+            }
+        }
+        statusOverlay = null
         entries.values.forEach { entry ->
             try {
                 windowManager.removeView(entry.view)
@@ -274,6 +354,8 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        flushPendingProfileSave()
+        mainHandler.removeCallbacksAndMessages(null)
         AccessibilityTouchService.getInstance()?.stopMappingInput()
         startedByUser = false
         removeAllOverlays()
@@ -290,6 +372,7 @@ class OverlayService : Service() {
         private const val CHANNEL_ID = "mapper_overlay"
         private const val NOTIFICATION_ID = 2401
         private const val NOTIFICATION_REQUEST_CODE = 2402
+        private const val PROFILE_SAVE_DEBOUNCE_MS = 250L
         private const val ACTION_STOP = "com.example.mapper.action.STOP_OVERLAY"
 
         @Volatile

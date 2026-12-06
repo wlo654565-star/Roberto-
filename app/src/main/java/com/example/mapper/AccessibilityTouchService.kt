@@ -37,7 +37,13 @@ class AccessibilityTouchService : AccessibilityService() {
             serviceInfo = serviceInfo.apply {
                 flags = flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
             }
-            Log.i(TAG, "Servicio de Accesibilidad conectado.")
+            val initialPackage = rootInActiveWindow?.packageName?.toString()
+                ?.takeIf { it.isNotBlank() }
+            if (initialPackage != null) {
+                foregroundPackage = initialPackage
+                OverlayService.onForegroundPackageChanged(initialPackage)
+            }
+            Log.i(TAG, "Servicio de Accesibilidad conectado. Paquete inicial: ${foregroundPackage ?: "no disponible"}.")
         } catch (exception: Exception) {
             DiagnosticsLog.record(this, "ERROR", "No se pudieron activar los eventos de teclado.", exception)
             Log.e(TAG, "No se pudieron activar los eventos de teclado.", exception)
@@ -46,17 +52,29 @@ class AccessibilityTouchService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            return
-        }
+        val isForegroundWindowEvent =
+            event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        if (!isForegroundWindowEvent) return
 
+        // TYPE_WINDOWS_CHANGED may arrive without packageName on some Android builds.
+        // In that case, preserve the last known foreground package instead of hiding
+        // the selected profile because of a transient null event.
         val packageName = event.packageName?.toString()?.takeIf { it.isNotBlank() }
+            ?: rootInActiveWindow?.packageName?.toString()?.takeIf { it.isNotBlank() }
+            ?: return
         val previousPackage = foregroundPackage
+        if (previousPackage == packageName) return
+
         foregroundPackage = packageName
-        if (previousPackage != packageName) {
-            stopJoystick()
-            OverlayService.onForegroundPackageChanged(packageName)
-        }
+        consumedKeyCodes.clear()
+        stopJoystick()
+        OverlayService.onForegroundPackageChanged(packageName)
+        DiagnosticsLog.record(
+            this,
+            "INFO",
+            "Aplicación en primer plano detectada: $packageName"
+        )
     }
 
     override fun onInterrupt() {
@@ -265,6 +283,7 @@ class AccessibilityTouchService : AccessibilityService() {
     }
 
     fun stopMappingInput() {
+        consumedKeyCodes.clear()
         stopJoystick()
     }
 

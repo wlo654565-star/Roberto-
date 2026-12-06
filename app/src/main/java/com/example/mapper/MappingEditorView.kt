@@ -1,6 +1,7 @@
 package com.example.mapper
 
 import android.content.Context
+import android.util.AttributeSet
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -11,7 +12,11 @@ import android.view.View
 import kotlin.math.max
 import kotlin.math.min
 
-class MappingEditorView(context: Context) : View(context) {
+class MappingEditorView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : View(context, attrs, defStyleAttr) {
 
     private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(18, 24, 35)

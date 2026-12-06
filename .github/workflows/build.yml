@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feature/shizuku-ingame-mapper
   pull_request:
     branches:
       - main

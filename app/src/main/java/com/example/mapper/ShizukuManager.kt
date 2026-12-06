@@ -6,7 +6,7 @@ import rikka.shizuku.Shizuku
 
 object ShizukuManager {
     private const val TAG = "MapperShizuku"
-    private const val REQUEST_CODE = 7301
+    const val PERMISSION_REQUEST_CODE = 7301
 
     fun isAvailable(): Boolean {
         return try {
@@ -33,7 +33,7 @@ object ShizukuManager {
             if (hasPermission()) {
                 true
             } else {
-                Shizuku.requestPermission(REQUEST_CODE)
+                Shizuku.requestPermission(PERMISSION_REQUEST_CODE)
                 true
             }
         } catch (exception: Exception) {

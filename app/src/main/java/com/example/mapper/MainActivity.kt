@@ -24,6 +24,7 @@ import android.widget.EditText
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import rikka.shizuku.Shizuku
 
 class MainActivity : Activity() {
 
@@ -34,6 +35,34 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var inputStatusText: TextView
     private lateinit var errorLogText: TextView
+    private lateinit var shizukuInfoText: TextView
+
+
+    private val shizukuPermissionListener =
+        Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+            if (requestCode == ShizukuManager.PERMISSION_REQUEST_CODE) {
+                showMessage(
+                    if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                        "Permiso de Shizuku concedido. Todavía no habilita funciones de entrada dentro de otras aplicaciones."
+                    } else {
+                        "Permiso de Shizuku denegado. Mapper seguirá usando su motor actual."
+                    }
+                )
+                updateStatus()
+            }
+        }
+
+    private val shizukuBinderReceivedListener = object : Shizuku.OnBinderReceivedListener {
+        override fun onBinderReceived() {
+            runOnUiThread { updateStatus() }
+        }
+    }
+
+    private val shizukuBinderDeadListener = object : Shizuku.OnBinderDeadListener {
+        override fun onBinderDead() {
+            runOnUiThread { updateStatus() }
+        }
+    }
 
     private var installedApps: List<InstalledApp> = emptyList()
     private var filteredProfiles: List<MapperProfile> = emptyList()
@@ -94,11 +123,17 @@ class MainActivity : Activity() {
         statusText = findViewById(R.id.statusText)
         inputStatusText = findViewById(R.id.inputStatusText)
         errorLogText = findViewById(R.id.errorLogText)
+        shizukuInfoText = findViewById(R.id.shizukuInfoText)
+        shizukuInfoText.setOnClickListener { requestShizukuPermission() }
+        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+        Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener)
+        Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
 
         findViewById<Button>(R.id.createProfileButton).setOnClickListener { showCreateProfileDialog() }
         findViewById<Button>(R.id.duplicateProfileButton).setOnClickListener { showDuplicateProfileDialog() }
         findViewById<Button>(R.id.renameProfileButton).setOnClickListener { showRenameProfileDialog() }
         findViewById<Button>(R.id.openEditorButton).setOnClickListener { openEditor() }
+        findViewById<Button>(R.id.launchTargetAppButton).setOnClickListener { launchSelectedApplication() }
         findViewById<Button>(R.id.restoreProfileButton).setOnClickListener { confirmRestoreProfile() }
         findViewById<Button>(R.id.deleteProfileButton).setOnClickListener { confirmDeleteProfile() }
         findViewById<Button>(R.id.overlayPermissionButton).setOnClickListener { explainOverlayPermission() }
@@ -127,6 +162,13 @@ class MainActivity : Activity() {
         selectApplicationInSpinner(selectedPackage)
         refreshProfiles(activeProfile?.id)
         updateStatus()
+    }
+
+    override fun onDestroy() {
+        Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
+        Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -196,10 +238,30 @@ class MainActivity : Activity() {
     }
 
     private fun refreshProfiles(preferredProfileId: String? = null) {
-        filteredProfiles = if (selectedPackage.isNullOrBlank()) {
+        val packageName = selectedPackage
+        if (!packageName.isNullOrBlank()) {
+            val existingProfiles = ProfileStore.getProfiles(this)
+                .filter { it.targetPackage == packageName }
+            if (existingProfiles.isEmpty()) {
+                try {
+                    val appLabel = installedApps.firstOrNull { it.packageName == packageName }?.label
+                        ?.takeIf { it.isNotBlank() } ?: packageName
+                    ProfileStore.saveProfile(
+                        this,
+                        MapperProfile(
+                            name = "$appLabel · Predeterminado",
+                            targetPackage = packageName
+                        )
+                    )
+                } catch (exception: Exception) {
+                    DiagnosticsLog.record(this, "ERROR", "No se pudo crear el perfil inicial.", exception)
+                }
+            }
+        }
+        filteredProfiles = if (packageName.isNullOrBlank()) {
             emptyList()
         } else {
-            ProfileStore.getProfiles(this).filter { it.targetPackage == selectedPackage }
+            ProfileStore.getProfiles(this).filter { it.targetPackage == packageName }
         }
 
         val profileLabels = if (filteredProfiles.isEmpty()) {
@@ -402,10 +464,39 @@ class MainActivity : Activity() {
             showMessage("Elegí una aplicación y creá o seleccioná un perfil.")
             return
         }
-        startActivity(
-            Intent(this, MappingEditorActivity::class.java)
-                .putExtra(MappingEditorActivity.EXTRA_PROFILE_ID, profile.id)
-        )
+        try {
+            startActivity(
+                Intent(this, MappingEditorActivity::class.java)
+                    .putExtra(MappingEditorActivity.EXTRA_PROFILE_ID, profile.id)
+            )
+        } catch (exception: Exception) {
+            DiagnosticsLog.record(this, "ERROR", "No se pudo abrir el editor visual.", exception)
+            AlertDialog.Builder(this)
+                .setTitle("No se pudo abrir el editor")
+                .setMessage("Mapper encontró un problema al abrir el editor. El error quedó guardado en Diagnóstico.\n\n${exception.localizedMessage ?: exception.javaClass.simpleName}")
+                .setPositiveButton("Entendido", null)
+                .show()
+        }
+    }
+
+    private fun launchSelectedApplication() {
+        val app = selectedApp()
+        if (app == null) {
+            showMessage("Primero elegí una aplicación instalada.")
+            return
+        }
+        val launchIntent = packageManager.getLaunchIntentForPackage(app.packageName)
+        if (launchIntent == null) {
+            showMessage("Android no ofrece un acceso directo para abrir ${app.label}.")
+            DiagnosticsLog.record(this, "WARN", "No hay actividad de inicio para ${app.packageName}.")
+            return
+        }
+        try {
+            startActivity(launchIntent)
+        } catch (exception: Exception) {
+            DiagnosticsLog.record(this, "ERROR", "No se pudo abrir ${app.label}.", exception)
+            showMessage("No se pudo abrir la aplicación: ${exception.localizedMessage ?: "error desconocido"}")
+        }
     }
 
     private fun confirmRestoreProfile() {
@@ -481,6 +572,30 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun requestShizukuPermission() {
+        when {
+            !ShizukuManager.isAvailable() -> {
+                AlertDialog.Builder(this)
+                    .setTitle("Shizuku no está iniciado")
+                    .setMessage(
+                        "Abrí la aplicación Shizuku e iniciá su servidor mediante Depuración inalámbrica. " +
+                            "Mapper no puede iniciar ese servidor silenciosamente."
+                    )
+                    .setPositiveButton("Entendido", null)
+                    .show()
+            }
+            ShizukuManager.hasPermission() -> {
+                showMessage("Mapper ya tiene autorización de Shizuku. El motor de entrada actual todavía no utiliza esa autorización.")
+            }
+            !ShizukuManager.requestPermission() -> {
+                showMessage("No se pudo solicitar el permiso de Shizuku. Revisá que su servidor esté activo.")
+            }
+            else -> {
+                showMessage("Solicitud de permiso enviada a Shizuku. Confirmá el diálogo del sistema.")
+            }
+        }
+    }
+
     private fun explainAccessibilityPermission() {
         if (AccessibilityTouchService.isEnabled(this)) {
             showMessage("Accesibilidad ya está activada.")
@@ -506,11 +621,6 @@ class MainActivity : Activity() {
             showMessage("Elegí una aplicación y un perfil primero.")
             return
         }
-        if (profile.controls.isEmpty()) {
-            showMessage("Primero agregá un botón o joystick en el editor visual.")
-            return
-        }
-
         if (!Settings.canDrawOverlays(this)) {
             explainOverlayPermission()
             return
@@ -554,7 +664,7 @@ class MainActivity : Activity() {
         try {
             ProfileStore.setActiveProfile(this, profile.id)
             OverlayService.start(this)
-            showMessage("Mapper está activado. Salí de Mapper y abrí manualmente la aplicación elegida desde su icono. Los controles aparecerán cuando esté en primer plano.")
+            showMessage("Mapper está activado. Volvé a esta pantalla y tocá «Abrir aplicación seleccionada». Los controles aparecerán cuando Android detecte esa aplicación en primer plano.")
         } catch (exception: Exception) {
             DiagnosticsLog.record(this, "ERROR", "Android no permitió iniciar Mapper.", exception)
             showMessage(exception.message ?: "Android no permitió iniciar Mapper.")
@@ -603,18 +713,19 @@ class MainActivity : Activity() {
             "Superposición: falta autorización"
         }
         val accessibilityText = if (AccessibilityTouchService.isEnabled(this)) {
-            "Accesibilidad: activada"
+            "Accesibilidad: activada (motor actual)"
         } else {
-            "Accesibilidad: pendiente"
+            "Accesibilidad: pendiente (requerida por el motor actual)"
         }
-
+        val shizukuStatus = ShizukuManager.statusText()
+        shizukuInfoText.text = "$shizukuStatus\nTocá aquí para solicitar autorización. Shizuku todavía no reemplaza el motor de entrada."
         statusText.text = listOf(
             activeText,
             "Perfil: " + (profile?.name ?: "ninguno seleccionado"),
             "Aplicación: " + (profile?.targetPackage ?: "ninguna"),
             overlayText,
             accessibilityText,
-            "Shizuku: opcional; no se utiliza para enviar entradas"
+            shizukuStatus
         ).joinToString("\n")
         inputStatusText.text = InputDeviceStatus.statusText()
         errorLogText.text = DiagnosticsLog.getRecent(this)

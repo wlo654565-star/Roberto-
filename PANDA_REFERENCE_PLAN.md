@@ -230,3 +230,162 @@ Verificación final:
 - No se implementan macros de combate, inyección privilegiada, root, evasión u ocultamiento.
 - No se ha probado Free Fire ni se afirma compatibilidad.
 - El APK debug de Actions es una compilación verificada, no una prueba física del teléfono.
+
+
+---
+
+# 11. Nuevo plan maestro: Mapper con editor dentro del juego y motor Shizuku
+
+Fecha: 2026-12-06  
+Este apartado **reemplaza como objetivo de producto** el flujo anterior de editor externo y activación mediante Accesibilidad. Las fases anteriores quedan como historial, no como definición final de UX.
+
+## 11.1 Objetivo exacto
+
+Mapper debe abrirse una vez para elegir la aplicación destino y activar el servicio. Después, el usuario entra al juego y configura los controles **sobre la pantalla real del juego**, sin exportar ni importar perfiles.
+
+Flujo deseado:
+1. Abrir Mapper.
+2. Elegir el juego. Si todavía no existe perfil, Mapper crea uno vacío automáticamente.
+3. Activar Shizuku y conceder permiso a Mapper.
+4. Autorizar la superposición de Android (permiso especial del sistema, separado de Shizuku).
+5. Activar Mapper aunque el perfil todavía no tenga controles.
+6. Abrir el juego.
+7. Abrir el panel flotante de Mapper dentro del juego.
+8. Tocar dos veces una posición para crear un botón allí, o elegir joystick.
+9. Pulsar una tecla física; el editor aprende esa tecla y la muestra sobre el botón (por ejemplo, K).
+10. Guardar automáticamente el perfil asociado al paquete del juego.
+11. Cerrar el panel y probar el mapeo.
+
+No debe ser obligatorio crear un control antes de activar Mapper. El perfil vacío es un estado válido.
+
+## 11.2 Análisis de referencia y hechos
+
+APK de referencia ya registrado en este repositorio:
+- `Panda+Mouse+Pro+9.2+(MACRO)+(1).apk`
+- Paquete `com.panda.mouse`, versión 9.2, versionCode 920, minSdk 23, targetSdk 35.
+- El manifiesto y los DEX muestran áreas de activación/proceso, superposición, cursor, aplicaciones, keymaps y gestión de entradas.
+- El binario no contiene el proyecto fuente Kotlin/Java original. Los nombres de componentes no prueban por sí solos su implementación ni garantizan compatibilidad con cada juego.
+
+Investigación técnica completada:
+- Shizuku permite que un UserService se ejecute con identidad shell ADB (UID 2000) cuando el servidor se inició mediante ADB/Wireless Debugging.
+- Shizuku requiere autorización explícita del usuario y el servidor puede necesitar reiniciarse tras reiniciar el teléfono.
+- El permiso de superposición sigue siendo un permiso especial independiente.
+- Las ventanas overlay normales no reciben foco en Android 10+, por lo que el editor no puede aprender teclas globales directamente desde su ventana.
+- Android 12 restringe los toques que atraviesan superposiciones no confiables. La entrega de entradas al juego debe hacerse por una ruta de entrada autorizada, no suponiendo que un overlay transparente las atraviesa.
+- AccessibilityService no es necesario para el diseño objetivo y se retirará cuando el reemplazo de detección de aplicación en primer plano y de entrada esté implementado y probado.
+- El acceso a dispositivos `/dev/input/event*`, la inyección de eventos, SELinux y las políticas OEM deben verificarse en el Moto G60S. Shizuku no garantiza por sí solo que todos esos recursos estén disponibles.
+- Si un juego oculta las superposiciones con sus políticas de ventana, el editor flotante puede no mostrarse. No se intentará eludir esa protección.
+
+## 11.3 Arquitectura objetivo
+
+### A. Activación Shizuku
+- Shizuku será el mecanismo requerido para activar el motor de entrada.
+- Comprobar servidor activo, UID del servidor, permiso de Mapper y disponibilidad del UserService.
+- Solicitar autorización Shizuku con su API oficial.
+- Mostrar estados claros: servidor detenido, permiso pendiente, permiso concedido, servicio listo o capacidad no disponible.
+- No ejecutar comandos ocultos ni iniciar Shizuku silenciosamente. El usuario inicia el servidor desde la aplicación Shizuku mediante depuración inalámbrica de Android.
+- Tras reiniciar el teléfono, mostrar que Shizuku debe volver a iniciarse si el sistema lo requiere.
+
+### B. Detección de aplicación activa
+- Sustituir la dependencia de `AccessibilityTouchService.foregroundPackage`.
+- Evaluar una fuente de primer plano disponible mediante el proceso autorizado de Shizuku o una alternativa Android documentada.
+- No usar permisos de Accesibilidad para detectar la app.
+- Si el paquete activo no se puede determinar de forma fiable, ocultar controles y mostrar un estado de diagnóstico; nunca mostrar el perfil de otro juego.
+
+### C. Motor de entrada autorizado
+- Separar captura física, traducción de asignaciones e inyección de eventos.
+- Verificar capacidades antes de activar: lectura de teclado, botones del mouse, rueda y disponibilidad de inyección.
+- Usar únicamente APIs/servicios autorizados y documentados para el dispositivo.
+- Los eventos táctiles virtuales deben mantener secuencias correctas DOWN/MOVE/UP y punteros independientes para joystick y botones simultáneos.
+- Limpiar todos los estados de teclas/punteros cuando se desactive Mapper, cambie la app, se pause el juego o se desconecte el dispositivo.
+- No añadir macros, repetición automática, turbo, automatización de combate, evasión de anti-cheat, ocultamiento ni alteración de protecciones.
+- No afirmar compatibilidad con Free Fire ni con ningún juego hasta completar pruebas físicas y respetar las reglas del editor del juego.
+
+### D. Editor flotante in-game
+- Crear un panel lateral plegable que se abra sobre el juego.
+- Herramientas: añadir botón, añadir joystick, seleccionar/mover, cambiar tamaño, eliminar, guardar y cerrar.
+- Doble toque sobre el área del juego: insertar botón en la coordenada tocada.
+- Al insertar un botón, entrar inmediatamente en modo de aprendizaje de tecla física; la tecla capturada se convierte en la etiqueta visible.
+- Añadir botón de mouse mediante aprendizaje explícito.
+- Añadir joystick WASD con centro, radio y sensibilidad editables.
+- Mantener una capa visual distinta del canal de entrada para que el panel de edición no robe el foco permanentemente.
+- Guardar automáticamente por paquete y perfil; no habrá paso obligatorio de exportación/importación.
+
+### E. Diseño visual
+- Rediseñar inicio como pantalla breve: juego elegido, estado Shizuku, estado superposición y botón Activar/Desactivar.
+- Quitar tarjetas de diagnóstico extensas del flujo principal; conservar diagnóstico dentro de una sección avanzada.
+- Eliminar textos que sugieran que se debe editar fuera del juego.
+- En juego, usar un botón flotante pequeño para abrir/cerrar el panel y un panel lateral compacto.
+- Controles visibles sobre el juego con etiquetas de tecla legibles, transparencia configurable y tamaños ajustables.
+
+## 11.4 Plan de implementación y criterios de aceptación
+
+**Fase A — Base Shizuku y eliminación de Accesibilidad**
+- Integrar el UserService y el ciclo de permisos Shizuku.
+- Eliminar el requisito de activar AccessibilityService.
+- Mantener permiso de superposición y notificación/foreground service donde Android lo exija.
+- Aceptación: Mapper muestra el estado real de Shizuku y no abre Ajustes de Accesibilidad.
+
+**Fase B — Capacidades de entrada**
+- Implementar pruebas de capacidad para el Moto G60S: enumeración/lectura de entradas físicas y disponibilidad de inyección.
+- No activar un motor parcial como si fuera completo.
+- Aceptación: informe de capacidades por dispositivo y pruebas unitarias del parser/traductor.
+
+**Fase C — Editor flotante**
+- Implementar panel lateral, doble toque para insertar, selección, arrastre, tamaño y aprendizaje de tecla.
+- Aceptación: crear y mover controles sin salir del juego y ver la tecla capturada sobre cada control.
+
+**Fase D — Mapeo y joystick**
+- Conectar asignaciones al motor autorizado; soportar botones individuales y joystick WASD multitáctil.
+- Aceptación: eventos DOWN/MOVE/UP correctos, sin teclas pegadas al cambiar de app o desactivar.
+
+**Fase E — Persistencia y acabado**
+- Guardado automático por paquete, restauración al volver al mismo juego y rediseño de inicio.
+- Aceptación: cerrar/reabrir Mapper conserva el layout y no requiere exportación/importación.
+
+**Fase F — Verificación**
+- Ejecutar pruebas unitarias y compilación en GitHub Actions.
+- Instalar en Moto G60S Android 12 y verificar con una aplicación de prueba no competitiva antes de evaluar un juego.
+- Documentar por separado cada capacidad no disponible por OEM, Android o política de la aplicación objetivo.
+
+## 11.5 Restricciones técnicas que no se deben ocultar
+
+- Shizuku no equivale a root y sus permisos dependen de la sesión ADB.
+- La superposición requiere autorización independiente de Android.
+- La lectura de eventos globales y la inyección pueden fallar por permisos Linux, SELinux, firmware o cambios de API.
+- Un overlay puede ser ocultado por la app destino o restringido por Android 12.
+- No se puede prometer que cualquier juego acepte entradas sintetizadas ni que permita overlays.
+- Si el dispositivo no ofrece una ruta autorizada para una capacidad, se informa como no compatible; no se sustituye por Accesibilidad ni se evade la protección del juego.
+
+
+## 10. Iteración de estado flotante y Shizuku
+
+Commits de implementación:
+- 421245a7f7bf33646f8a0c2bb578f8056bfbeff8: listeners de permiso y ciclo de vida del binder de Shizuku.
+- 50d8b572a7545f39d1398e502210c5ac6d2ded1b: constante pública del código de solicitud.
+- f040a8cd861a9eae3b7e888069a3df0d63015800: activar compilación CI para la rama de trabajo.
+
+Implementado:
+- La pantalla principal actualiza el estado cuando Shizuku conecta o pierde el binder.
+- Se procesa el resultado de concesión/denegación de permiso y se retiran los listeners al destruir la actividad.
+- La compilación de la rama se ejecuta en cada push.
+- La superposición muestra una etiqueta pasiva de estado para el perfil activo. Si el perfil está vacío, informa explícitamente "perfil vacío" en lugar de dejar al usuario sin indicación visual.
+
+Verificación:
+- GitHub Actions run 47588629281 para commit f040a8cd861a9eae3b7e888069a3df0d63015800: success.
+- La etiqueta pasiva se añadió después de esa ejecución y requiere una nueva compilación.
+- No se ha verificado en el Moto G60S físico.
+
+Pendiente o fuera de alcance:
+- Un editor interactivo dentro de otra aplicación y captura global/inyección de entradas no se implementan en esta iteración. Android limita el foco y el paso de eventos de ventanas superpuestas; no se afirmará compatibilidad sin pruebas específicas.
+- Shizuku sigue siendo únicamente estado/permisos; no se ejecuta un servicio privilegiado ni se usa para inyectar eventos.
+- La sustitución de Accesibilidad no está implementada. El motor existente sigue dependiendo de ella.
+- Las funciones de automatización de combate, macros o evasión quedan fuera del alcance.
+
+
+## 12. Endurecimiento del estado flotante
+
+- La etiqueta de estado usa una función pura compartida y probada: diferencia perfil vacío de perfil con controles, sanea nombres vacíos y cantidades negativas.
+- El ancho del estado flotante se limita al espacio disponible y nunca queda en cero o negativo en pantallas estrechas.
+- Se añadieron pruebas unitarias para texto, saneamiento y límites de ancho.
+- Esta mejora solo afecta a la presentación pasiva; no añade captura ni inyección de entradas.
