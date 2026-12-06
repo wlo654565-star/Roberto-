@@ -202,11 +202,7 @@ class OverlayService : Service() {
         val bounds = windowManager.currentWindowMetrics.bounds
         val screenWidth = bounds.width().coerceAtLeast(1)
         val statusText = TextView(this).apply {
-            text = if (profile.controls.isEmpty()) {
-                "Mapper activo · ${profile.name} · perfil vacío"
-            } else {
-                "Mapper activo · ${profile.name} · ${profile.controls.size} controles"
-            }
+            text = StatusOverlayPresentation.label(profile.name, profile.controls.size)
             setTextColor(Color.WHITE)
             textSize = 12f
             setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -231,7 +227,7 @@ class OverlayService : Service() {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             x = 0
             y = dp(24)
-            width = minOf(screenWidth - dp(24), dp(360))
+            width = StatusOverlayPresentation.width(screenWidth, dp(24), dp(360))
         }
         try {
             windowManager.addView(statusText, params)
