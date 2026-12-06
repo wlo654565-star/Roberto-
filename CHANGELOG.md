@@ -51,6 +51,12 @@
 
 ## 2026-12-06 - Administrador de perfiles, editor y diagnóstico de rueda
 
+### Estabilidad de superposición
+- Se agrupan los cambios de posición de los controles flotantes y se guardan con un debounce de 250 ms, evitando escribir el perfil en cada evento de movimiento.
+- Se fuerza el guardado pendiente antes de cambiar el perfil activo y al destruir el servicio, para no perder el último movimiento.
+- Los errores de persistencia se registran en el diagnóstico en lugar de dejar una excepción sin manejar.
+
+
 - Añadido duplicado y renombrado de perfiles por aplicación, conservando configuraciones y creando IDs independientes para las copias.
 - Añadida validación de nombres vacíos, demasiado largos o repetidos dentro del mismo paquete.
 - La pantalla principal muestra un resumen del perfil y lo actualiza al cambiar la selección.
