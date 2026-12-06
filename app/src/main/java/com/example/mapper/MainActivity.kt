@@ -179,6 +179,7 @@ class MainActivity : Activity() {
                 currentProfile?.let {
                     ProfileStore.setActiveProfile(this@MainActivity, it.id)
                 }
+                updateProfileSummary()
                 updateStatus()
             }
 
@@ -249,6 +250,13 @@ class MainActivity : Activity() {
             currentProfile != null -> app.label + " · " + app.packageName
             else -> app.label + " · Creá un perfil para empezar."
         }
+        updateProfileSummary()
+
+        updateStatus()
+    }
+
+    private fun updateProfileSummary() {
+        if (!::profileSummaryText.isInitialized) return
         profileSummaryText.text = currentProfile?.let { profile ->
             val buttons = profile.controls.count { it.kind == ControlKind.BUTTON }
             val joysticks = profile.controls.count { it.kind == ControlKind.JOYSTICK }
@@ -256,8 +264,6 @@ class MainActivity : Activity() {
                 "Controles guardados: ${profile.controls.size} · Botones: $buttons · Joystick: $joysticks\n" +
                 "Sensibilidad WASD: ${(profile.joystickSensitivity * 100f).toInt()}%"
         } ?: "Todavía no hay un perfil seleccionado para esta aplicación."
-
-        updateStatus()
     }
 
     private fun showCreateProfileDialog() {
