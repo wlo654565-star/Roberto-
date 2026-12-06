@@ -11,9 +11,9 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:paddingStart="18dp"
-        android:paddingTop="20dp"
+        android:paddingTop="22dp"
         android:paddingEnd="18dp"
-        android:paddingBottom="28dp">
+        android:paddingBottom="32dp">
 
         <TextView
             android:layout_width="match_parent"
@@ -22,30 +22,22 @@
             android:textAppearance="?attr/textAppearanceHeadlineLarge"
             android:textColor="?attr/colorPrimary"
             android:textStyle="bold"
-            android:letterSpacing="0.08" />
+            android:letterSpacing="0.12" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:text="Perfiles locales y controles visuales"
-            android:textAppearance="?attr/textAppearanceTitleMedium" />
-
-        <TextView
-            android:id="@+id/appSubtitle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="5dp"
-            android:text="Elegí una aplicación. Mapper prepara automáticamente un perfil vacío."
-            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:layout_marginTop="2dp"
+            android:text="Tu centro de controles"
+            android:textAppearance="?attr/textAppearanceTitleMedium"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="20dp"
             app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="24dp"
             app:cardElevation="0dp">
 
             <LinearLayout
@@ -57,16 +49,18 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="1  ·  Elegí la aplicación"
-                    android:textAppearance="?attr/textAppearanceTitleLarge"
+                    android:text="01  APLICACIÓN"
+                    android:textAppearance="?attr/textAppearanceLabelLarge"
+                    android:textColor="?attr/colorPrimary"
                     android:textStyle="bold" />
 
                 <TextView
+                    android:id="@+id/appSubtitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="Los controles solo se mostrarán cuando esta aplicación esté abierta."
-                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:layout_marginTop="6dp"
+                    android:text="Elegí el juego o la aplicación que querés configurar."
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
                     android:textColor="?attr/colorOnSurfaceVariant" />
 
                 <Spinner
@@ -75,6 +69,15 @@
                     android:layout_height="56dp"
                     android:layout_marginTop="10dp"
                     android:backgroundTint="?attr/colorOutline" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/launchTargetAppButton"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:layout_marginTop="8dp"
+                    android:text="Abrir aplicación seleccionada"
+                    app:cornerRadius="16dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -83,7 +86,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="24dp"
             app:cardElevation="0dp">
 
             <LinearLayout
@@ -95,22 +98,15 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="2  ·  Tu perfil"
-                    android:textAppearance="?attr/textAppearanceTitleLarge"
+                    android:text="02  PERFIL"
+                    android:textAppearance="?attr/textAppearanceLabelLarge"
+                    android:textColor="?attr/colorPrimary"
                     android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="Cada aplicación puede tener sus propios controles y sensibilidad."
-                    android:textAppearance="?attr/textAppearanceBodySmall"
-                    android:textColor="?attr/colorOnSurfaceVariant" />
 
                 <Spinner
                     android:id="@+id/profileSpinner"
                     android:layout_width="match_parent"
-                    android:layout_height="56dp"
+                    android:layout_height="54dp"
                     android:layout_marginTop="8dp"
                     android:backgroundTint="?attr/colorOutline" />
 
@@ -118,18 +114,17 @@
                     android:id="@+id/profileSummaryText"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="10dp"
                     android:background="?attr/colorSurfaceContainer"
-                    android:padding="12dp"
-                    android:text="Todavía no hay un perfil seleccionado para esta aplicación."
-                    android:textAppearance="?attr/textAppearanceBodySmall"
-                    android:textColor="?attr/colorOnSurfaceVariant" />
+                    android:padding="14dp"
+                    android:text="Elegí un perfil para ver sus controles."
+                    android:textAppearance="?attr/textAppearanceBodyMedium" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/createProfileButton"
                     android:layout_width="match_parent"
-                    android:layout_height="56dp"
-                    android:layout_marginTop="8dp"
+                    android:layout_height="54dp"
+                    android:layout_marginTop="12dp"
                     android:text="Crear perfil"
                     app:cornerRadius="16dp" />
 
@@ -143,46 +138,42 @@
                         android:id="@+id/duplicateProfileButton"
                         style="?attr/materialButtonOutlinedStyle"
                         android:layout_width="0dp"
-                        android:layout_height="50dp"
+                        android:layout_height="48dp"
                         android:layout_weight="1"
-                        android:text="Duplicar"
-                        app:cornerRadius="14dp" />
+                        android:text="Duplicar" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/renameProfileButton"
                         style="?attr/materialButtonOutlinedStyle"
                         android:layout_width="0dp"
-                        android:layout_height="50dp"
+                        android:layout_height="48dp"
                         android:layout_marginStart="8dp"
                         android:layout_weight="1"
-                        android:text="Renombrar"
-                        app:cornerRadius="14dp" />
+                        android:text="Renombrar" />
                 </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="6dp"
                     android:orientation="horizontal">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/restoreProfileButton"
                         style="?attr/materialButtonOutlinedStyle"
                         android:layout_width="0dp"
-                        android:layout_height="52dp"
+                        android:layout_height="48dp"
                         android:layout_weight="1"
-                        android:text="Restaurar"
-                        app:cornerRadius="14dp" />
+                        android:text="Restaurar" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/deleteProfileButton"
                         style="?attr/materialButtonOutlinedStyle"
                         android:layout_width="0dp"
-                        android:layout_height="52dp"
+                        android:layout_height="48dp"
                         android:layout_marginStart="8dp"
                         android:layout_weight="1"
-                        android:text="Eliminar"
-                        app:cornerRadius="14dp" />
+                        android:text="Eliminar" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -192,7 +183,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="24dp"
             app:cardElevation="0dp">
 
             <LinearLayout
@@ -204,15 +195,16 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="3  ·  Editor visual"
-                    android:textAppearance="?attr/textAppearanceTitleLarge"
+                    android:text="03  EDITOR DE CONTROLES"
+                    android:textAppearance="?attr/textAppearanceLabelLarge"
+                    android:textColor="?attr/colorPrimary"
                     android:textStyle="bold" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="Abrí el editor para organizar visualmente el perfil. Los cambios se guardan en el teléfono."
+                    android:layout_marginTop="6dp"
+                    android:text="Diseñá la distribución en una vista de pantalla, agregá botones y un joystick, y guardá todo automáticamente."
                     android:textAppearance="?attr/textAppearanceBodyMedium"
                     android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -221,8 +213,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="58dp"
                     android:layout_marginTop="12dp"
-                    android:text="Abrir editor de controles"
-                    app:cornerRadius="16dp" />
+                    android:text="Abrir editor visual"
+                    app:cornerRadius="18dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -231,7 +223,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="24dp"
             app:cardElevation="0dp">
 
             <LinearLayout
@@ -243,138 +235,42 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Dispositivos conectados"
-                    android:textAppearance="?attr/textAppearanceTitleLarge"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/inputStatusText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:background="?attr/colorSurfaceContainer"
-                    android:padding="14dp"
-                    android:text="Buscando teclado y mouse…"
-                    android:textAppearance="?attr/textAppearanceBodyMedium" />
-
-                <TextView
-                    android:id="@+id/shizukuInfoText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="Shizuku: tocá este estado para consultar el servidor y solicitar permiso. Esta versión todavía no lo usa como motor de entradas."
-                    android:textAppearance="?attr/textAppearanceBodySmall"
-                    android:textColor="?attr/colorOnSurfaceVariant" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
-            app:cardCornerRadius="22dp"
-            app:cardElevation="0dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="18dp">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Permisos de funcionamiento"
-                    android:textAppearance="?attr/textAppearanceTitleLarge"
+                    android:text="04  ACTIVACIÓN"
+                    android:textAppearance="?attr/textAppearanceLabelLarge"
+                    android:textColor="?attr/colorPrimary"
                     android:textStyle="bold" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="La superposición permite mostrar la capa flotante. El servicio actual todavía requiere Accesibilidad; Shizuku aún no lo reemplaza."
-                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:layout_marginTop="6dp"
+                    android:text="Primero activá Mapper. Después tocá «Abrir aplicación seleccionada». Para volver al editor, salí de la aplicación y regresá a Mapper."
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
                     android:textColor="?attr/colorOnSurfaceVariant" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/overlayPermissionButton"
-                    style="?attr/materialButtonOutlinedStyle"
+                    android:id="@+id/activateMapperButton"
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:layout_marginTop="8dp"
-                    android:text="Permitir controles flotantes"
-                    app:cornerRadius="14dp" />
+                    android:layout_height="58dp"
+                    android:layout_marginTop="12dp"
+                    android:text="Activar Mapper"
+                    app:cornerRadius="18dp" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/accessibilitySettingsButton"
+                    android:id="@+id/deactivateMapperButton"
                     style="?attr/materialButtonOutlinedStyle"
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:text="Configurar permiso del servicio actual"
-                    app:cornerRadius="14dp" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="4  ·  Activar Mapper"
-            android:textAppearance="?attr/textAppearanceTitleLarge"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="5dp"
-            android:layout_marginBottom="8dp"
-            android:text="Podés activar Mapper aunque el perfil todavía no tenga controles. Después abrí la aplicación seleccionada. El editor actual sigue siendo una pantalla separada."
-            android:textAppearance="?attr/textAppearanceBodyMedium"
-            android:textColor="?attr/colorOnSurfaceVariant" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/activateMapperButton"
-            android:layout_width="match_parent"
-            android:layout_height="60dp"
-            android:layout_marginTop="16dp"
-            android:text="Activar Mapper"
-            app:cornerRadius="18dp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/deactivateMapperButton"
-            style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:text="Desactivar Mapper"
-            app:cornerRadius="16dp" />
-
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
-            app:cardCornerRadius="22dp"
-            app:cardElevation="0dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="18dp">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Estado de Mapper"
-                    android:textAppearance="?attr/textAppearanceTitleMedium"
-                    android:textStyle="bold" />
+                    android:layout_height="50dp"
+                    android:layout_marginTop="6dp"
+                    android:text="Desactivar Mapper" />
 
                 <TextView
                     android:id="@+id/statusText"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="10dp"
+                    android:background="?attr/colorSurfaceContainer"
+                    android:padding="14dp"
                     android:text="Mapper desactivado"
                     android:textAppearance="?attr/textAppearanceBodyMedium" />
             </LinearLayout>
@@ -385,7 +281,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="24dp"
             app:cardElevation="0dp">
 
             <LinearLayout
@@ -397,8 +293,99 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Diagnóstico reciente"
-                    android:textAppearance="?attr/textAppearanceTitleMedium"
+                    android:text="DISPOSITIVOS Y SERVICIOS"
+                    android:textAppearance="?attr/textAppearanceLabelLarge"
+                    android:textColor="?attr/colorPrimary"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/inputStatusText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="?attr/colorSurfaceContainer"
+                    android:padding="14dp"
+                    android:text="Buscando teclado y mouse…"
+                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+                <TextView
+                    android:id="@+id/shizukuInfoText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Shizuku es opcional y no sustituye el motor de entrada actual."
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="PERMISOS"
+                    android:textAppearance="?attr/textAppearanceLabelLarge"
+                    android:textColor="?attr/colorPrimary"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Mapper necesita permiso de superposición y el servicio de Accesibilidad actual. Shizuku es opcional."
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/overlayPermissionButton"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="50dp"
+                    android:layout_marginTop="8dp"
+                    android:text="Permitir superposición" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/accessibilitySettingsButton"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="50dp"
+                    android:text="Configurar Accesibilidad" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="DIAGNÓSTICO"
+                    android:textAppearance="?attr/textAppearanceLabelLarge"
+                    android:textColor="?attr/colorPrimary"
                     android:textStyle="bold" />
 
                 <TextView
@@ -424,7 +411,7 @@
                         android:layout_width="0dp"
                         android:layout_height="48dp"
                         android:layout_weight="1"
-                        android:text="Copiar" />
+                        android:text="Copiar registro" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/clearLogButton"
@@ -441,11 +428,9 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:padding="6dp"
-            android:text="El mouse solo responde cuando Android entrega el evento a Mapper. No existe captura global ni compatibilidad universal con juegos."
+            android:layout_marginTop="16dp"
+            android:text="El mouse solo se detecta cuando Android entrega el evento a Mapper. No se garantiza compatibilidad universal con juegos."
             android:textAppearance="?attr/textAppearanceBodySmall"
             android:textColor="?attr/colorOnSurfaceVariant" />
-
     </LinearLayout>
 </ScrollView>
