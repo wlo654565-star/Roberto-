@@ -83,3 +83,10 @@
 - Añadida una etiqueta flotante pasiva para mostrar el perfil activo y el estado "perfil vacío" al activar un perfil sin controles.
 - La etiqueta no recibe toques ni teclado y se retira junto con el resto de la superposición.
 - Pendiente: compilar esta última modificación y probarla físicamente en Moto G60S. Shizuku no es todavía un motor de entrada y Accesibilidad sigue siendo requerida por el motor actual.
+
+
+## Estado flotante: robustez y pruebas
+- Extraída la generación de la etiqueta de estado a una función pura y testeable.
+- Añadidos tests para perfil vacío, perfiles con controles, nombres vacíos y conteos inválidos.
+- El ancho del overlay se limita al espacio visible disponible y se mantiene positivo incluso en pantallas muy estrechas.
+- No cambia el comportamiento de entrada ni agrega automatización.
