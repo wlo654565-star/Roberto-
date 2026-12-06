@@ -161,3 +161,72 @@ Verificación GitHub Actions:
 - Caducidad del artefacto: 2026-12-19 23:55 UTC.
 
 La compilación y las pruebas unitarias pasaron. No se ha probado todavía la función de duplicar/renombrar en el Moto G60S físico. Las fases 2 y 3 siguen pendientes.
+
+
+## 8. Fase 2: pulido del editor - completada
+
+Commit principal: `acdcdfddd59f7b8899c8cd8d55a31ee73ace6507`.
+Ajuste adicional de selección: `7815791fbd43fb7c5feb8113bacdda45be5ba65c`.
+
+Implementado:
+
+- La pantalla principal muestra el nombre del perfil, cantidad total de controles, cantidad de botones, cantidad de joysticks y sensibilidad WASD.
+- El resumen se actualiza al cambiar la selección de perfil, no solamente al cambiar de aplicación.
+- El editor identifica la aplicación por su etiqueta y muestra el paquete destino.
+- El editor resume controles, botones, joystick y sensibilidad.
+- El lienzo recalcula su altura proporcional cuando cambia el ancho disponible, además del cálculo inicial al abrir la pantalla.
+
+Verificación:
+
+- GitHub Actions #32, Run ID `47585288244`.
+- Resultado: `success`.
+- `testDebugUnitTest`: success.
+- `assembleDebug`: success.
+- `BUILD SUCCESSFUL in 32s`.
+- Artefacto publicado: ID `15960650630`.
+
+## 9. Fase 3: evaluación de rueda del mouse - completada como diagnóstico
+
+Commit de implementación: `e4fe69bff6e93ee7c5d5e828b1d8bc2a2f6f6fb4`.
+Corrección de resumen de perfil: `7815791fbd43fb7c5feb8113bacdda45be5ba65c`.
+
+Implementado:
+
+- Botón de diagnóstico de rueda en el editor.
+- La detección escucha `ACTION_SCROLL` de un dispositivo `SOURCE_MOUSE` únicamente cuando Android entrega el evento al lienzo de Mapper.
+- Identifica rueda arriba/abajo e izquierda/derecha y admite que lleguen ambos ejes.
+- Timeout de 10 segundos y cancelación manual.
+- El resultado se muestra y se registra en el diagnóstico.
+- La detección no crea asignaciones ni afirma captura global.
+
+Pruebas unitarias:
+
+- Direcciones verticales.
+- Direcciones horizontales.
+- Desplazamiento diagonal en ambos ejes.
+- Ruido pequeño y valores cero.
+- Valores no finitos.
+
+Verificación final:
+
+- GitHub Actions #34, Run ID `47585548732`.
+- Resultado: `success`.
+- Comando: `gradle --no-daemon clean testDebugUnitTest assembleDebug`.
+- `:app:testDebugUnitTest`: success.
+- `:app:assembleDebug`: success.
+- Registro: `BUILD SUCCESSFUL in 33s`.
+- Artefacto: `MapperMotoG60S-debug`.
+- Artifact ID: `15960187353`.
+- Tamaño ZIP: 5.378.240 bytes.
+- SHA-256 del ZIP: `606e433867bb2a85cf7bf1f7ea22d9130a7832141e98c361fc4eb32ed8ef3539`.
+- Vencimiento: 2026-12-20 00:02 UTC.
+
+## 10. Límites y pruebas pendientes
+
+- La detección de rueda está implementada como diagnóstico, no como asignación a un botón.
+- No se ha confirmado todavía que el mouse OTG del Moto G60S entregue `ACTION_SCROLL` al lienzo; requiere prueba física.
+- La prueba del evento en el lienzo no demuestra captura de rueda en otras aplicaciones.
+- No existe movimiento relativo de mouse para cámara/apuntado.
+- No se implementan macros de combate, inyección privilegiada, root, evasión u ocultamiento.
+- No se ha probado Free Fire ni se afirma compatibilidad.
+- El APK debug de Actions es una compilación verificada, no una prueba física del teléfono.

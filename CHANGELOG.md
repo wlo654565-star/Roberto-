@@ -48,3 +48,18 @@
 - SHA-256 del APK final: `fee386281ade42fd0276d92e1775f901790c8872b7cc745bafa2fb8208b55030`.
 - El primer intento de tests encontró errores de integración Kotlin; se corrigieron. Un intento posterior recibió HTTP 429 temporal de Maven Central al descargar JUnit y se reintentó sin cambiar las pruebas; los tests y el APK terminaron correctamente.
 - Compilar y pasar pruebas unitarias no equivale a una prueba física en Moto G60S o Free Fire. Esas pruebas siguen pendientes en el dispositivo.
+
+## 2026-12-06 - Administrador de perfiles, editor y diagnóstico de rueda
+
+- Añadido duplicado y renombrado de perfiles por aplicación, conservando configuraciones y creando IDs independientes para las copias.
+- Añadida validación de nombres vacíos, demasiado largos o repetidos dentro del mismo paquete.
+- La pantalla principal muestra un resumen del perfil y lo actualiza al cambiar la selección.
+- El editor muestra etiqueta y paquete de la aplicación destino, cantidad de controles y sensibilidad WASD.
+- La vista previa recalcula su proporción cuando cambia el ancho del lienzo.
+- Añadida detección diagnóstica de rueda del mouse solo sobre el lienzo del editor, cuando Android entrega `ACTION_SCROLL`; timeout de 10 segundos y cancelación.
+- La rueda se detecta únicamente para diagnóstico, sin asignar acciones ni afirmar captura global.
+- Añadidas pruebas unitarias de direcciones verticales/horizontales, diagonales, ruido y valores no finitos.
+- GitHub Actions #32: SUCCESS, pruebas unitarias y APK debug.
+- GitHub Actions #34: SUCCESS, pruebas unitarias y APK debug final.
+- Artefacto final Actions #34: ID 15960187353, SHA-256 ZIP `606e433867bb2a85cf7bf1f7ea22d9130a7832141e98c361fc4eb32ed8ef3539`.
+- Prueba física en Moto G60S, rueda OTG y compatibilidad con Free Fire: pendientes.
