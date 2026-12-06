@@ -104,3 +104,12 @@
 - Se agregó manejo visible de errores al abrir el editor y un mensaje guiado si el identificador de perfil ya no existe, en lugar de cerrar silenciosamente.
 - Se reorganizó el editor visual en tarjetas y pasos cortos, manteniendo todos los controles y sus identificadores.
 - No se añadieron funciones de captura global ni de inyección privilegiada.
+
+## 2026-12-06 - Correcciones de cierre del editor y detección de aplicación
+- Causa concreta del cierre del editor: `MappingEditorView` se declaraba solo con constructor `Context`, pero se infla desde XML y Android necesita el constructor compatible con `Context, AttributeSet`. Se añadió constructor XML con `@JvmOverloads`.
+- La detección de aplicación en primer plano ahora procesa `TYPE_WINDOW_STATE_CHANGED` y `TYPE_WINDOWS_CHANGED`, y conserva el último paquete válido si Android entrega un evento sin paquete.
+- Al conectar Accesibilidad se intenta obtener el paquete de la ventana activa para inicializar la detección.
+- Al cambiar de aplicación o detener el servicio se limpian las teclas retenidas del mapeador.
+- Se corrigió el texto de activación para indicar que el juego se abre desde «Abrir aplicación seleccionada».
+- Se unificó el esquema Material 3 con contraste legible para botones, texto y superficies oscuras.
+- Pendiente: prueba física en Android 12 para confirmar que Roblox/otros juegos generan eventos de ventana suficientes y que el fabricante permite la superposición.
