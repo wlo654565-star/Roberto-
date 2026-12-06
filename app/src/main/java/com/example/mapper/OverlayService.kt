@@ -35,6 +35,8 @@ class OverlayService : Service() {
     private val entries = LinkedHashMap<String, OverlayEntry>()
     private var statusOverlay: TextView? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingProfileSave: MapperProfile? = null
+    private val profileSaveRunnable = Runnable { persistPendingProfileSave() }
 
     private var foregroundPackage: String? = null
     private var activeProfile: MapperProfile? = null
@@ -133,6 +135,7 @@ class OverlayService : Service() {
 
     private fun refreshForCurrentPackage() {
         if (!startedByUser || hiddenForGesture) return
+        flushPendingProfileSave()
         if (!Settings.canDrawOverlays(this)) {
             removeAllOverlays()
             return
@@ -279,11 +282,33 @@ class OverlayService : Service() {
                 }
             )
             activeProfile = updatedProfile
-            ProfileStore.saveProfile(this, updatedProfile)
+            scheduleProfileSave(updatedProfile)
         } catch (exception: Exception) {
             DiagnosticsLog.record(this, "WARN", "No se pudo mover un control flotante.", exception)
             Log.w(TAG, "No se pudo mover el control flotante.", exception)
         }
+    }
+
+    private fun scheduleProfileSave(profile: MapperProfile) {
+        pendingProfileSave = profile
+        mainHandler.removeCallbacks(profileSaveRunnable)
+        mainHandler.postDelayed(profileSaveRunnable, PROFILE_SAVE_DEBOUNCE_MS)
+    }
+
+    private fun persistPendingProfileSave() {
+        val profile = pendingProfileSave ?: return
+        pendingProfileSave = null
+        try {
+            ProfileStore.saveProfile(this, profile)
+        } catch (exception: Exception) {
+            DiagnosticsLog.record(this, "ERROR", "No se pudo guardar la posición de los controles.", exception)
+            Log.e(TAG, "No se pudo guardar la posición de los controles.", exception)
+        }
+    }
+
+    private fun flushPendingProfileSave() {
+        mainHandler.removeCallbacks(profileSaveRunnable)
+        persistPendingProfileSave()
     }
 
     private fun removeAllOverlays() {
@@ -329,6 +354,8 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        flushPendingProfileSave()
+        mainHandler.removeCallbacksAndMessages(null)
         AccessibilityTouchService.getInstance()?.stopMappingInput()
         startedByUser = false
         removeAllOverlays()
@@ -345,6 +372,7 @@ class OverlayService : Service() {
         private const val CHANNEL_ID = "mapper_overlay"
         private const val NOTIFICATION_ID = 2401
         private const val NOTIFICATION_REQUEST_CODE = 2402
+        private const val PROFILE_SAVE_DEBOUNCE_MS = 250L
         private const val ACTION_STOP = "com.example.mapper.action.STOP_OVERLAY"
 
         @Volatile
