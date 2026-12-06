@@ -76,12 +76,18 @@ class MappingEditorActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val profileId = intent.getStringExtra(EXTRA_PROFILE_ID)
-        profile = ProfileStore.getProfiles(this).firstOrNull { it.id == profileId }
+        val resolvedProfile = ProfileStore.getProfiles(this).firstOrNull { it.id == profileId }
             ?: ProfileStore.getActiveProfile(this)
-            ?: run {
-                finish()
-                return
-            }
+        if (resolvedProfile == null) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("No hay un perfil disponible")
+                .setMessage("Volvé a Mapper, elegí una aplicación y creá o seleccioná un perfil antes de abrir el editor.")
+                .setPositiveButton("Volver") { _, _ -> finish() }
+                .setOnCancelListener { finish() }
+                .show()
+            return
+        }
+        profile = resolvedProfile
 
         controls = profile.controls.toList()
         setContentView(R.layout.activity_mapping_editor)
