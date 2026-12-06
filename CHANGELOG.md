@@ -96,3 +96,11 @@
 - Añadidos tests para perfil vacío, perfiles con controles, nombres vacíos y conteos inválidos.
 - El ancho del overlay se limita al espacio visible disponible y se mantiene positivo incluso en pantallas muy estrechas.
 - No cambia el comportamiento de entrada ni agrega automatización.
+
+## 2026-12-06 - Rediseño de navegación y editor
+- Se reorganizó la pantalla principal en secciones visuales: aplicación, perfil, editor, activación, dispositivos y diagnóstico.
+- Se agregó el botón «Abrir aplicación seleccionada», que lanza la actividad principal de la app elegida desde el selector.
+- Se aclaró el orden de uso: activar Mapper primero, abrir la aplicación desde Mapper después; para volver al editor, regresar a Mapper.
+- Se agregó manejo visible de errores al abrir el editor y un mensaje guiado si el identificador de perfil ya no existe, en lugar de cerrar silenciosamente.
+- Se reorganizó el editor visual en tarjetas y pasos cortos, manteniendo todos los controles y sus identificadores.
+- No se añadieron funciones de captura global ni de inyección privilegiada.
