@@ -22,6 +22,7 @@ Este documento distingue lo que está implementado en el código, lo que requier
 | Detección de dispositivos de entrada conectados a Mapper | Implementado |
 | Estado y solicitud de permiso de Shizuku | Implementado; no ejecuta un motor de entrada |
 | Registro y copia de diagnóstico | Implementado |
+| Guardado de posiciones flotantes con debounce y persistencia al cambiar de app/cerrar servicio | Implementado |
 | Pruebas unitarias y compilación CI | Implementado |
 
 ## Pendiente de validación física
