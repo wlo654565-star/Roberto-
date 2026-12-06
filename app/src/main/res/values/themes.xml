@@ -1,11 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Mapper" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">#315C9B</item>
-        <item name="colorSecondary">#52657F</item>
-        <item name="android:statusBarColor">?attr/colorSurface</item>
-        <item name="android:navigationBarColor">?attr/colorSurface</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="colorPrimary">#4D8DFF</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#183B70</item>
+        <item name="colorOnPrimaryContainer">#DCE8FF</item>
+        <item name="colorSecondary">#72C8D6</item>
+        <item name="colorOnSecondary">#062B32</item>
+        <item name="colorSecondaryContainer">#16434B</item>
+        <item name="colorOnSecondaryContainer">#C4F4F8</item>
+        <item name="colorSurface">#101722</item>
+        <item name="colorOnSurface">#F1F4FA</item>
+        <item name="colorSurfaceVariant">#273447</item>
+        <item name="colorOnSurfaceVariant">#B7C3D4</item>
+        <item name="colorSurfaceContainerLowest">#0B111A</item>
+        <item name="colorSurfaceContainerLow">#172231</item>
+        <item name="colorSurfaceContainer">#1D2A3A</item>
+        <item name="colorSurfaceContainerHigh">#263548</item>
+        <item name="colorOutline">#61738A</item>
+        <item name="colorOutlineVariant">#35465B</item>
+        <item name="android:colorAccent">#4D8DFF</item>
+        <item name="android:statusBarColor">#101722</item>
+        <item name="android:navigationBarColor">#101722</item>
+        <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">#101722</item>
     </style>
 </resources>
