@@ -37,7 +37,13 @@ class AccessibilityTouchService : AccessibilityService() {
             serviceInfo = serviceInfo.apply {
                 flags = flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
             }
-            Log.i(TAG, "Servicio de Accesibilidad conectado.")
+            val initialPackage = rootInActiveWindow?.packageName?.toString()
+                ?.takeIf { it.isNotBlank() }
+            if (initialPackage != null) {
+                foregroundPackage = initialPackage
+                OverlayService.onForegroundPackageChanged(initialPackage)
+            }
+            Log.i(TAG, "Servicio de Accesibilidad conectado. Paquete inicial: ${foregroundPackage ?: "no disponible"}.")
         } catch (exception: Exception) {
             DiagnosticsLog.record(this, "ERROR", "No se pudieron activar los eventos de teclado.", exception)
             Log.e(TAG, "No se pudieron activar los eventos de teclado.", exception)
